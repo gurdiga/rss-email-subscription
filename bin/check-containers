@@ -129,7 +129,7 @@ main() {
   fi
 
   if [ "$last" = "$undelivered" ]; then
-    body+=$'\n\nAn earlier alert could not be delivered; see /var/log/msmtp.'
+    body+=$'\n\nAn earlier alert could not be delivered: msmtp refused it (see /var/log/msmtp), or bin/alert-gate held it (see .tmp/alert-gate/msmtp/held/).'
   fi
 
   # A tty means a human is watching rather than cron, and notify prints
@@ -141,7 +141,8 @@ main() {
   fi
 
   # Filed as delivered only once it is: notify exits non-zero when msmtp
-  # fails, and a status recorded as reported is never sent again. The
+  # fails or bin/alert-gate holds the mail, and a status recorded as
+  # reported is never sent again. The
   # marker rather than leaving the file alone, because a stack that
   # recovers before the next poll would otherwise match the untouched
   # file and bury the outage and the recovery both.

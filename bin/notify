@@ -10,8 +10,10 @@ set -euo pipefail
 
 recipient="${NOTIFY_TO:-gurdiga@gmail.com}"
 
-# Injection seam: tests point this at a stub rather than mailing anything.
+# Injection seams: tests point these at stubs rather than mailing
+# anything, or sharing the gate's counts with prod.
 msmtp="${NOTIFY_MSMTP:-msmtp}"
+alert_gate="${NOTIFY_ALERT_GATE:-$(dirname -- "${BASH_SOURCE[0]}")/alert-gate}"
 
 # Gmail rewrites the From header to the authenticated account, so alerts
 # cannot be filtered by sender. This is the handle that survives:
@@ -47,6 +49,12 @@ main() {
   # Replaces `ifne`, slightly more strictly: whitespace-only counts as
   # nothing to report, where ifne would have mailed a lone newline.
   [[ $message =~ [^[:space:]] ]] || exit 0
+
+  # A held alert is not delivered, so it exits non-zero like a failed
+  # send: bin/check-containers then retries it on its next run.
+  local gate_status=0
+  message=$("$alert_gate" msmtp <<<"$message") || gate_status=$?
+  [ "$gate_status" -eq 0 ] || exit "$gate_status"
 
   local thread
   thread=$(thread_id_for "$message")

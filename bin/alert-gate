@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+
+# Usage: bin/alert-gate CHANNEL < message > message
+#
+# Rate-limits alerts on their way to a mailer. Passes the message
+# through and exits 0, or holds it on disk, prints nothing, and exits
+# 75 (EX_TEMPFAIL), so a caller that tracks delivery, like
+# bin/check-containers, retries it later.
+#
+# On 2026-12-01 a log rotation made one watcher emit ~800 alerts in a
+# quarter of an hour. Gmail answered the msmtp logins with "Too many
+# login attempts", and for the rest of the flood every alert was lost,
+# whoever sent it; watch-msmtp then mailed one failure notice per lost
+# alert through smtp-out.
+#
+# Two limits, counted over the last WINDOW seconds: one per subject,
+# which stops a single runaway source, and one over all subjects,
+# because Gmail throttles logins per account, and watch-smtp-out puts
+# a timestamp in every subject. Only mails let through count, so a
+# flood on one subject does not use up the budget of the others.
+#
+# CHANNEL keeps the counts of separate mail paths apart: msmtp for
+# bin/notify, ssmtp for watch-msmtp.
+
+set -euo pipefail
+
+channel=${1:?usage: alert-gate CHANNEL < message}
+
+per_subject=${ALERT_GATE_PER_SUBJECT:-5}
+overall=${ALERT_GATE_OVERALL:-30}
+window=${ALERT_GATE_WINDOW:-600}
+
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+dir="${ALERT_GATE_DIR:-$repo_root/.tmp/alert-gate}/$channel"
+
+# Not a possible slug: slug_for keeps only lowercase letters, digits
+# and dashes.
+all=_all
+
+main() {
+  local message
+  message=$(cat)
+  [ -n "$message" ] || exit 0
+
+  local subject slug now
+  subject=$(sed -n 's/^Subject: *//p' <<<"$message" | head -1)
+  slug=$(slug_for "$subject")
+  now=$(date +%s)
+
+  mkdir -p "$dir/sent" "$dir/held"
+
+  # Several watchers call notify at once, and each reads, prunes and
+  # appends to the same counts.
+  exec 9>"$dir/lock"
+  flock 9
+
+  local subject_count overall_count
+  subject_count=$(count_recent "$dir/sent/$slug" "$now")
+  overall_count=$(count_recent "$dir/sent/$all" "$now")
+
+  if ((subject_count >= per_subject)); then
+    hold "$message" "$slug" "$now" "the per-subject limit of $per_subject"
+    exit 75
+  fi
+
+  if ((overall_count >= overall)); then
+    hold "$message" "$slug" "$now" "the overall limit of $overall"
+    exit 75
+  fi
+
+  echo "$now" >>"$dir/sent/$slug"
+  echo "$now" >>"$dir/sent/$all"
+
+  local note
+  note=$(
+    report_held
+    warn_at_limit "$((subject_count + 1))" "$((overall_count + 1))" "$slug"
+  )
+
+  printf '%s\n' "$message"
+
+  # bin/check-containers mails HTML, where the note's line breaks would
+  # collapse into one run of text.
+  if [ -z "$note" ]; then
+    :
+  elif grep -qi '^Content-Type: *text/html' <<<"$message"; then
+    printf '<pre>%s</pre>\n' "$note"
+  else
+    printf '%s\n' "$note"
+  fi
+}
+
+hold() {
+  local message=$1 slug=$2 now=$3 reason=$4
+
+  {
+    echo "=== held $(date -u -d "@$now" '+%F %T UTC'): $reason in $window s"
+    printf '%s\n\n' "$message"
+  } >>"$dir/held/$slug.log"
+
+  echo "$now $slug" >>"$dir/held/pending"
+}
+
+# The held mails are reported on the next one that gets through,
+# whatever its subject. That is soon in practice, since some alert
+# arrives every hour or so, and it means a flood that simply stops is
+# still reported.
+report_held() {
+  local pending="$dir/held/pending"
+  [ -s "$pending" ] || return 0
+
+  local count since
+  count=$(wc -l <"$pending")
+  since=$(date -u -d "@$(head -1 "$pending" | cut -d' ' -f1)" '+%F %T UTC')
+
+  echo
+  echo "--"
+  echo "alert-gate held $count alert(s) since $since. By subject:"
+  cut -d' ' -f2 "$pending" | sort | uniq -c | sort -rn | sed "s|\$|.log|; s|^ *| |"
+  echo "in $dir/held/"
+
+  : >"$pending"
+}
+
+# Sent with the last mail the limit lets through, so the warning
+# arrives when the holding starts rather than when it ends.
+warn_at_limit() {
+  local subject_count=$1 overall_count=$2 slug=$3
+
+  if ((subject_count == per_subject)); then
+    echo
+    echo "--"
+    echo "alert-gate: $per_subject alerts with this subject in the last $window s, the limit."
+    echo "Further ones are held in $dir/held/$slug.log until the rate drops."
+  fi
+
+  if ((overall_count == overall)); then
+    echo
+    echo "--"
+    echo "alert-gate: $overall alerts in the last $window s, the limit."
+    echo "Further ones are held in $dir/held/ until the rate drops."
+  fi
+}
+
+# Prunes the file to the window as it counts, so it never grows past
+# the limit.
+count_recent() {
+  local file=$1 now=$2
+
+  [ -f "$file" ] || {
+    echo 0
+    return
+  }
+
+  awk -v cutoff="$((now - window))" '$1 > cutoff' "$file" >"$file.tmp"
+  mv "$file.tmp" "$file"
+  wc -l <"$file" | tr -d ' '
+}
+
+# The same slug as bin/notify's thread IDs.
+slug_for() {
+  local slug
+  slug=$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr -cs '[:alnum:]' '-' | sed 's/^-*//; s/-*$//')
+  echo "${slug:-no-subject}"
+}
+
+main "$@"

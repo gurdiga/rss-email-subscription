@@ -22,6 +22,8 @@ Alerts must not depend on smtp-out, because smtp-out is often the container they
 - **msmtp → Gmail** (`smtp.gmail.com:587`). Used by `bin/notify`, which every watcher and `bin/check-containers` pipe into, and by apticron. Every attempt is logged to `/var/log/msmtp`.
 - **ssmtp → smtp-out** (`localhost:1587`). Used only by `watch-msmtp`, which tails `/var/log/msmtp` and reports failed sends. Anything else that calls `/usr/sbin/sendmail` also goes this way.
 
+Both channels go through `bin/alert-gate`, which holds alerts beyond 5 per subject or 30 in total in any 10 minutes. Held alerts go to `.tmp/alert-gate/<channel>/held/`, and the next alert that gets through lists them. The limit exists because Gmail throttles logins on a flood, and then every alert is lost, not only the flood (2026-12-01). apticron bypasses the gate: one weekly mail cannot flood.
+
 apticron is the odd one. It mails through `/usr/bin/mailx` (bsd-mailx), which would normally call `/usr/sbin/sendmail`. Instead, `/etc/cron.d/apticron` sets `MAILRC=/etc/apticron/mailrc`, which points bsd-mailx at `/usr/local/sbin/apticron-sendmail`. That wrapper adds the same `List-Id` that `bin/notify` adds and hands the message to msmtp.
 
 Do not install `msmtp-mta`, and do not divert `/usr/sbin/sendmail` to msmtp. msmtp-mta conflicts with ssmtp, so apt would remove ssmtp, and `watch-msmtp` would lose the only channel that can report msmtp being broken.

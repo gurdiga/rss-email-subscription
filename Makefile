@@ -5,6 +5,7 @@ SHELL = bash
 TIME=gtime -f '%es'
 DOCKER_BUILD_FLAGS ?=
 NOTIFY := $(CURDIR)/bin/notify
+ALERT_GATE := $(CURDIR)/bin/alert-gate
 
 # -f keeps the gitignored docker-compose.override.yml out: compose merges it
 # by default, and these targets want the image names as committed. The two
@@ -655,6 +656,10 @@ watch-smtp-out:
 # through ssmtp, and deliberately so: an alert about msmtp being broken
 # cannot go out through msmtp. The two channels watch each other, since
 # ssmtp relays through smtp-out, which msmtp does not touch.
+#
+# Gated like bin/notify, on a channel of its own: when Gmail throttled
+# msmtp on 2026-12-01, this mailed one notice per lost alert, 458 of
+# them, through smtp-out.
 watch-msmtp:
 	@tail -n0 --follow=name --retry /var/log/msmtp |
 	grep --line-buffered -v 'exitcode=EX_OK' |
@@ -668,7 +673,7 @@ watch-msmtp:
 			echo "The alert that failed is lost: cron discards job output"
 			echo "(MAILTO=\"\"), so /var/log/msmtp is the only record."
 		) |
-		if [ -t 1 ]; then cat; else ifne ssmtp gurdiga@gmail.com; fi
+		if [ -t 1 ]; then cat; else $(ALERT_GATE) ssmtp | ifne ssmtp gurdiga@gmail.com; fi
 	done \
 	& disown
 
