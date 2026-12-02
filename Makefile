@@ -56,6 +56,18 @@ test-quiet:
 
 t: test
 
+# Without BASH_ENV: where rvm sets it, rvm dies under the specs’ set -u
+# before their first line. On macOS alert-gate.spec needs tools of
+# prod’s: see its header.
+test-shell-scripts:
+	@git ls-files -z 'bin/*.spec' | xargs -0 -n1 env -u BASH_ENV
+
+test-shell-scripts-quiet:
+	@printf "Test shell scripts... "
+	$(TIME) $(MAKE) test-shell-scripts > /dev/null
+
+tsh: test-shell-scripts
+
 tw:
 	@export TS_NODE_TRANSPILE_ONLY=true
 	node_modules/.bin/mocha \
@@ -88,7 +100,7 @@ cw:
 	node_modules/.bin/tsc --watch --project tsconfig.json &
 	node_modules/.bin/tsc --watch --project src/web-ui/tsconfig.json
 
-pre-commit: lint-quiet compile-quiet test-quiet format-check-quiet
+pre-commit: lint-quiet compile-quiet test-quiet test-shell-scripts-quiet format-check-quiet
 pc: pre-commit
 
 lint: lint-mocha-only lint-require-strict-interpolation lint-comment-width lint-docker-compose lint-dockerfile lint-shell-scripts lint-nginx-config lint-dnsmasq-conf

@@ -4,10 +4,8 @@
 # mailed, and prod's counts are not touched. bin/notify.spec covers how
 # notify uses it.
 #
-# Needs Linux, as prod is: flock and GNU date -d are not on macOS.
-# There, run it in a container:
-#
-#   docker run --rm -v "$PWD":/repo:ro ubuntu:22.04 /repo/bin/alert-gate.spec
+# Needs flock and GNU date -d, as prod has. On macOS that means
+# `brew install flock`, and coreutils’ gnubin ahead of /bin in PATH.
 
 # The conditions are eval'd by check(): the single quotes are meant,
 # and the variables only they read are not unused.
