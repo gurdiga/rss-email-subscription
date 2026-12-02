@@ -47,9 +47,6 @@ test_mail_headers() {
   check "prints nothing" '[ -z "$out" ]'
   check "List-Id" 'grep -qx "List-Id: RES alerts <res-alerts.feedsubscription.com>" "$mail"'
   check "To" 'grep -qx "To: gurdiga@gmail.com" "$mail"'
-
-  # Before the blank line: these must land in the caller's header
-  # block, or they would be body text.
   check "own headers in the header block, above the caller's" \
     '[ "$(sed "/^$/q" "$mail" | head -5 | cut -d: -f1 | tr "\n" " ")" = "List-Id To In-Reply-To References Subject " ]'
   check "body after the blank line" '[ "$(sed "1,/^$/d" "$mail")" = "the body" ]'

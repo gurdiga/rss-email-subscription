@@ -13,10 +13,6 @@
 # lines — its silence is indistinguishable from a quiet night. See
 # CONTAINER_DOWN_DETECTION.md.
 #
-# The @reboot run forces a report of the first sample: a boot mail is a
-# confirmation, not an anomaly report, so it must arrive whether or not
-# anything is wrong, and must not wait for a second poll to confirm.
-#
 # The morning run re-sends a standing outage that was already reported.
 # Mailing only on change means one missed alert is the whole of the
 # warning: on 2026-11-01 that left postilion down for five days.
@@ -70,23 +66,22 @@ main() {
   local was
   was=$(cat "$observed")
 
-  # Unnoticed, a failed write here is permanent inertness: observed stays
-  # healthy, so every future outage stops at the debounce below.
+  # Unnoticed, a failed write here is permanent inertness: observed
+  # stays healthy, so every future outage stops at the debounce below.
   if ! save "$observed" "$now"; then
     fail "cannot write $observed"
   fi
 
-  # Set by the @reboot invocation, which wants a report of the very first
-  # sample rather than the debounced, deduplicated verdict the five-minute
-  # poll reports on: a boot confirmation is only useful if it always
-  # arrives.
+  # Set by the @reboot run: a boot mail is a confirmation rather than an
+  # anomaly report, so it must arrive whether or not anything is wrong,
+  # and without waiting for a second sample to confirm.
   local force="${CHECK_CONTAINERS_FORCE:-}"
 
   # One confirming sample before bad news goes out, so that a docker
-  # restart or a deploy landing between two polls does not page. Keyed on
-  # the verdict and not on the set: a set that keeps changing — one
-  # container flapping while another stays down — would never settle, and
-  # the standing failure would never be reported at all.
+  # restart or a deploy landing between two polls does not page. Keyed
+  # on the verdict and not on the set: a set that keeps changing — one
+  # container flapping while another stays down — would never settle,
+  # and the standing failure would never be reported at all.
   if [ -z "$force" ] && [ "$now" = unhealthy ] && [ "$was" != unhealthy ]; then
     exit 0
   fi
@@ -122,9 +117,7 @@ main() {
     subject="containers recovered"
     [ -n "$force" ] && subject="boot check: all containers running"
 
-    # Same substitution-not-pipe reasoning as the NOT RUNNING branch
-    # above: isolates a `docker` failure from pipefail so it cannot
-    # masquerade as a mail delivery failure.
+    # A substitution for the same reason as above.
     body=$(run "$docker" compose --project-name "$project" ps --all --format "$ps_table" 2>&1)
   fi
 
@@ -140,12 +133,12 @@ main() {
     exit 0
   fi
 
-  # Filed as delivered only once it is: notify exits non-zero when msmtp
-  # fails or bin/alert-gate holds the mail, and a status recorded as
-  # reported is never sent again. The
-  # marker rather than leaving the file alone, because a stack that
-  # recovers before the next poll would otherwise match the untouched
-  # file and bury the outage and the recovery both.
+  # Filed as delivered only once it is: notify exits non-zero when
+  # msmtp fails or bin/alert-gate holds the mail, and a status recorded
+  # as reported is never sent again. A failure files $undelivered
+  # rather than leaving the file alone, because a stack that recovers
+  # before the next poll would otherwise match the untouched file and
+  # bury the outage and the recovery both.
   if report "$subject" <<<"$body"; then
     save "$reported" "$status" || fail "cannot write $reported"
     exit 0
@@ -156,13 +149,13 @@ main() {
 }
 
 ensure_state_dir() {
-  # report() touches no disk, so it still works when this is what failed.
+  # report() touches no disk, so it works even when this is what fails.
   if ! mkdir -p "$state_dir" || ! touch "$observed" "$reported"; then
     fail "cannot write $state_dir"
   fi
 
-  # touch is happy to be handed a directory, and save would then move the
-  # replacement inside it rather than over it, freezing the state.
+  # touch is happy to be handed a directory, and save would then move
+  # the replacement inside it rather than over it, freezing the state.
   if [ ! -f "$observed" ] || [ ! -f "$reported" ]; then
     fail "$observed and $reported must be regular files"
   fi
@@ -173,8 +166,9 @@ fail() {
   exit 1
 }
 
-# Empty means everything is where it should be. Anything else is both the
-# mail body and the key that decides whether this has been said already.
+# Empty means everything is where it should be. Anything else is both
+# the mail body and the key that decides whether this has been said
+# already.
 current_status() {
   local expected running status
 
@@ -192,10 +186,10 @@ current_status() {
     return
   fi
 
-  # Emptied explicitly on failure: a timed-out ps can leave a partial list
-  # on stdout, and a partial list reads as a partial outage. Empty makes
-  # every service missing, which is the right answer when dockerd is what
-  # died.
+  # Emptied explicitly on failure: a timed-out ps can leave a partial
+  # list on stdout, and a partial list reads as a partial outage. Empty
+  # makes every service missing, which is the right answer when dockerd
+  # is what died.
   if ! running=$(run "$docker" compose --project-name "$project" ps --services --status running 2>/dev/null | sort); then
     running=""
   fi
@@ -207,9 +201,10 @@ current_status() {
     return
   fi
 
-  # Running is not working: a container whose healthcheck fails stays up,
-  # and counts as running above. Only "unhealthy" is reported, because
-  # "starting" is what every deploy looks like for its first seconds.
+  # Running is not working: a container whose healthcheck fails stays
+  # up, and counts as running above. Only "unhealthy" is reported,
+  # because "starting" is what every deploy looks like for its first
+  # seconds.
   local unhealthy
   if ! unhealthy=$(run "$docker" compose --project-name "$project" ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$2 == "unhealthy" { print $1 " (unhealthy)" }'); then
     unhealthy="cannot list container health"

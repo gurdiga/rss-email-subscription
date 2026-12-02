@@ -157,7 +157,7 @@ count_recent() {
   wc -l <"$file" | tr -d ' '
 }
 
-# The same slug as bin/notify's thread IDs.
+# The same slugging as bin/notify's thread IDs, with its own fallback.
 slug_for() {
   local slug
   slug=$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr -cs '[:alnum:]' '-' | sed 's/^-*//; s/-*$//')

@@ -1,29 +1,30 @@
 #!/usr/bin/env -S gawk -f
 
 # Reads smtp-out log lines and prints what still needs a look: every
-# bounce, and the deferrals of messages that had been neither delivered nor
-# bounced by the end of the input. See `make delivery-report`.
+# bounce, and the deferrals of messages that had been neither delivered
+# nor bounced by the end of the input. See `make delivery-report`.
 #
 #   bin/delivery-report day=2026-10-04 .tmp/logs/feedsubscription/smtp-out.log
 #
-# The day operand narrows the input to the lines of that day. Without it
-# every line counts, which is what a caller piping in its own selection
-# wants.
+# The day operand narrows the input to the lines of that day. Without
+# it every line counts, which is what a caller piping in its own
+# selection wants.
 #
-# A deferral that a later retry delivered is dropped. Those are nearly all
-# Microsoft throttling the morning send, 50 to 60 a day, and they buried
-# the one subscriber who was really stuck.
+# A deferral that a later retry delivered is dropped. Those are nearly
+# all Microsoft throttling the morning send, 50 to 60 a day, and they
+# buried the one subscriber who was really stuck.
 #
-# A message is a queue ID plus a recipient, not a queue ID alone, because
-# postfix reports each recipient of a multi-recipient message separately.
+# A message is a queue ID plus a recipient, not a queue ID alone,
+# because postfix reports each recipient of a multi-recipient message
+# separately.
 #
 # The counts at the end cover every line, dropped ones included, so the
 # deferral volume stays visible as a trend.
 #
 # gawk rather than POSIX awk, for mktime and strftime: without them the
-# queue time took forty lines of calendar arithmetic. On macOS that means
-# `brew install gawk`; env -S is there because Homebrew and Ubuntu put it
-# in different places.
+# queue time takes forty lines of calendar arithmetic. On macOS that
+# means `brew install gawk`; env -S is there because Homebrew and
+# Ubuntu put it in different places.
 
 day != "" && index($0, day) != 1 { next }
 
@@ -44,8 +45,8 @@ match($0, /postfix\/[a-z]+\[[0-9]+\]: ([0-9A-Za-z]+: to=<[^>]+>)/, found) {
     shown[NR] = $0
   } else if (status == "deferred") {
 
-    # Postfix reuses a queue ID once its message has left the queue, so a
-    # deferral after a delivery or a bounce belongs to a new message.
+    # Postfix reuses a queue ID once its message has left the queue, so
+    # a deferral after a delivery or a bounce belongs to a new message.
     if (message in resolved) {
       delete resolved[message]
       deferrals[message] = 0
@@ -84,18 +85,17 @@ END {
 
   PROCINFO["sorted_in"] = "@ind_str_asc"
 
-  # Same shape as the `sort | uniq -c` this replaces.
+  # The shape of `sort | uniq -c`.
   for (status in count) {
     printf "%7d %s\n", count[status], status
   }
 }
 
-# The input is normally one day, so the first deferral in it says nothing
-# about a message that has been retrying since last week. The delay postfix
-# reports is measured from when the message was queued, which gives the
-# real start.
+# The input is normally one day, so the first deferral in it says
+# nothing about a message that has been retrying since last week. The
+# delay postfix reports is measured from when the message was queued,
+# which gives the real start.
 function queued_at(deferral,    found, timestamp, offset, queued) {
-  # The trailing digit keeps the delay pattern off the delays= field.
   match(deferral, /^([^ ]{19})([^ ]*) .* delay=([0-9.]+)/, found)
 
   timestamp = gensub(/[-T:]/, " ", "g", found[1])

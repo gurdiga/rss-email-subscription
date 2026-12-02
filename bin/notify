@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 
-# Mails an alert read from stdin. Replaces `ssmtp gurdiga@gmail.com`, which
-# relayed through smtp-out — the monitoring sent its alerts with the very
-# container it was watching, so a mail outage silenced the alert about it.
-# msmtp talks to Gmail directly, sharing nothing with the stack: see
-# /etc/msmtprc on prod, which logs every attempt to /var/log/msmtp.
+# Mails an alert read from stdin. msmtp talks to Gmail directly rather
+# than relaying through smtp-out, a container the monitoring watches,
+# so a mail outage cannot silence the alert about it. /etc/msmtprc on
+# prod logs every attempt to /var/log/msmtp.
 
 set -euo pipefail
 
@@ -15,20 +14,21 @@ recipient="${NOTIFY_TO:-gurdiga@gmail.com}"
 msmtp="${NOTIFY_MSMTP:-msmtp}"
 alert_gate="${NOTIFY_ALERT_GATE:-$(dirname -- "${BASH_SOURCE[0]}")/alert-gate}"
 
-# Gmail rewrites the From header to the authenticated account, so alerts
-# cannot be filtered by sender. This is the handle that survives:
-# list:(res-alerts.feedsubscription.com). Sub-addressing does not work —
-# deliveredto: matches nothing. apticron's reports carry the same one,
-# from host/usr/local/sbin/apticron-sendmail: change both together.
+# Gmail rewrites the From header to the authenticated account, so
+# alerts cannot be filtered by sender. This is the handle that
+# survives: list:(res-alerts.feedsubscription.com). Sub-addressing does
+# not work — deliveredto: matches nothing. apticron's reports carry the
+# same one, from host/usr/local/sbin/apticron-sendmail: change both
+# together.
 list_id='RES alerts <res-alerts.feedsubscription.com>'
 
-# Alerts used to arrive with no Message-ID at all — postfix logged
-# `message-id=<>` — and Gmail grouped them by subject. Sending through
-# Gmail's own submission service mints a unique Message-ID per message,
-# which ends the grouping. Pointing every alert with the same subject at
-# one synthetic parent restores it, and does not depend on the heuristic.
-# The parent need not exist. A subject carrying a timestamp threads alone,
-# exactly as it did before.
+# Gmail's submission service gives every message a unique Message-ID,
+# which stops Gmail grouping alerts by subject. Pointing every alert
+# with the same subject at one synthetic parent groups them again,
+# without relying on that heuristic. The parent need not exist. A
+# subject carrying a timestamp threads alone.
+#
+# bin/alert-gate slugs subjects the same way, with its own fallback.
 thread_id_for() {
   local subject slug
 
@@ -46,8 +46,8 @@ main() {
   local message
   message=$(cat)
 
-  # Replaces `ifne`, slightly more strictly: whitespace-only counts as
-  # nothing to report, where ifne would have mailed a lone newline.
+  # Whitespace-only counts as nothing to report, so callers need no
+  # ifne.
   [[ $message =~ [^[:space:]] ]] || exit 0
 
   # A held alert is not delivered, so the gate's 75 ends this under
@@ -58,11 +58,9 @@ main() {
   local thread
   thread=$(thread_id_for "$message")
 
-  # Headers first: callers emit their own Subject and From, and these have
-  # to land in the same block. Without To the recipient is only an envelope
-  # address, which makes Gmail stamp the delivered copy Bcc. Flush left
-  # because this is not <<-; $message expands once, so a $ in a log line is
-  # not re-expanded.
+  # Headers first: callers emit their own Subject and From, and these
+  # have to land in the same block. Without To the recipient is only an
+  # envelope address, which makes Gmail stamp the delivered copy Bcc.
   local mail
   mail=$(cat <<EOF
 List-Id: $list_id
@@ -74,10 +72,11 @@ EOF
   )
 
   if ! "$msmtp" "$recipient" <<<"$mail"; then
-    # Nothing catches this: the crontab sets MAILTO="", so cron discards
-    # what a job writes to stderr. The alert is lost, and the only record
-    # is msmtp's own line in /var/log/msmtp. Echo it anyway for the
-    # interactive case.
+
+    # Only bin/check-containers retries on this exit status. For other
+    # callers the alert is lost: the crontab sets MAILTO="", so cron
+    # discards stderr, and the only record is msmtp's own line in
+    # /var/log/msmtp. Echoed anyway for the interactive case.
     echo "notify: msmtp failed, alert not delivered:" >&2
     printf '%s\n' "$message" >&2
     exit 1
