@@ -22,22 +22,6 @@ alert_gate="${NOTIFY_ALERT_GATE:-$(dirname -- "${BASH_SOURCE[0]}")/alert-gate}"
 # together.
 list_id='RES alerts <res-alerts.feedsubscription.com>'
 
-# Gmail's submission service gives every message a unique Message-ID,
-# which stops Gmail grouping alerts by subject. Pointing every alert
-# with the same subject at one synthetic parent groups them again,
-# without relying on that heuristic. The parent need not exist. A
-# subject carrying a timestamp threads alone.
-#
-# bin/alert-gate slugs subjects the same way, with its own fallback.
-thread_id_for() {
-  local subject slug
-
-  subject=$(sed -n 's/^Subject: *//p' <<<"$1" | head -1)
-  slug=$(tr '[:upper:]' '[:lower:]' <<<"$subject" | tr -cs '[:alnum:]' '-' | sed 's/^-*//; s/-*$//')
-
-  printf '%s@feedsubscription.com' "${slug:-res-alert}"
-}
-
 main() {
   if [ -t 1 ] || [ -n "${MAKE_DEBUG:-}" ]; then
     exec cat
@@ -81,6 +65,22 @@ EOF
     printf '%s\n' "$message" >&2
     exit 1
   fi
+}
+
+# Gmail's submission service gives every message a unique Message-ID,
+# which stops Gmail grouping alerts by subject. Pointing every alert
+# with the same subject at one synthetic parent groups them again,
+# without relying on that heuristic. The parent need not exist. A
+# subject carrying a timestamp threads alone.
+#
+# bin/alert-gate slugs subjects the same way, with its own fallback.
+thread_id_for() {
+  local subject slug
+
+  subject=$(sed -n 's/^Subject: *//p' <<<"$1" | head -1)
+  slug=$(tr '[:upper:]' '[:lower:]' <<<"$subject" | tr -cs '[:alnum:]' '-' | sed 's/^-*//; s/-*$//')
+
+  printf '%s@feedsubscription.com' "${slug:-res-alert}"
 }
 
 main "$@"
