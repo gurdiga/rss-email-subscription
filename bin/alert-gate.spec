@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-# Tests bin/alert-gate, and bin/notify's use of it, against a throwaway
-# state directory and a stub msmtp: nothing is mailed, and prod's
-# counts are not touched.
+# Tests bin/alert-gate against a throwaway state directory: nothing is
+# mailed, and prod's counts are not touched. bin/notify.spec covers how
+# notify uses it.
 #
 # Needs Linux, as prod is: flock and GNU date -d are not on macOS.
 # There, run it in a container:
@@ -26,7 +26,6 @@ main() {
   test_note_format
   test_empty_input
   test_concurrent_calls
-  test_notify
 
   echo
   if ((failures == 0)); then
@@ -142,25 +141,6 @@ test_concurrent_calls() {
   held=$(grep -lx 75 "$results"/* | wc -l)
   check "20 at once: 5 pass, 15 held (got $passed/$held)" '[ $passed -eq 5 ] && [ $held -eq 15 ]'
   check "15 pending" '[ $(wc -l <"$ALERT_GATE_DIR/msmtp/held/pending") -eq 15 ]'
-}
-
-test_notify() {
-  fresh_state 1 30 600
-
-  local sent stub first second
-  sent=$(mktemp)
-  stub=$(mktemp)
-  printf '#!/bin/sh\ncat >>%s\n' "$sent" >"$stub"
-  chmod +x "$stub"
-
-  # Piped to cat because notify only prints when stdout is a terminal.
-  message "RES n" first | NOTIFY_MSMTP=$stub "$bin/notify" | cat
-  first=${PIPESTATUS[1]}
-  message "RES n" second | NOTIFY_MSMTP=$stub "$bin/notify" | cat
-  second=${PIPESTATUS[1]}
-
-  check "notify sends the first, with its headers" '[ $first -eq 0 ] && grep -q "^first$" "$sent" && grep -q "^List-Id: " "$sent"'
-  check "notify exits 75 on hold, without calling msmtp" '[ $second -eq 75 ] && ! grep -q "^second$" "$sent"'
 }
 
 fresh_state() {
