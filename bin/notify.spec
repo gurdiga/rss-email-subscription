@@ -15,6 +15,10 @@
 
 set -uo pipefail
 
+# Left over in an interactive shell, MAKE_DEBUG would turn every test
+# into a print, and NOTIFY_TO would change the recipient they expect.
+unset MAKE_DEBUG NOTIFY_TO
+
 notify=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/notify
 failures=0
 
