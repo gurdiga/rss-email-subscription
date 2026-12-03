@@ -50,7 +50,7 @@ test_kernel_and_services() {
   check "fresh kernel install listed" 'grep -qx "  linux-image-5.15.0-204-generic <none> -> 5.15.0-204.214" "$mail"'
   check "gzipped log read" 'grep -q "^  rsyslog " "$mail"'
   check "status lines ignored" '[ "$(grep -c "^  libssl3 " "$mail")" -eq 1 ]'
-  check "reboot command" 'grep -q "systemd-run --on-active=2 /bin/systemctl reboot" "$mail"'
+  check "reboot command" 'grep -qx "  sudo reboot" "$mail"'
 }
 
 test_nothing_pending() {

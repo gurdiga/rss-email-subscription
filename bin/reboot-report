@@ -65,7 +65,7 @@ body() {
   upgrades_since_boot | sed 's/^/  /'
   echo
   echo "Reboot with:"
-  echo "  sudo systemd-run --on-active=2 /bin/systemctl reboot"
+  echo "  sudo reboot"
   echo
   echo "@reboot make start brings the containers back in about 90 s,"
   echo "and check-containers mails a boot check."
