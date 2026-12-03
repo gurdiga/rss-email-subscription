@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+
+# cron 17 8 * * *
+#
+# Mails while installed updates are not yet running: a kernel waiting
+# for a reboot, or services still mapping the libraries an upgrade
+# replaced. unattended-upgrades installs security fixes daily but never
+# reboots, so without this a patched OpenSSL can sit on disk for weeks
+# while sshd keeps the old one in memory. apticron covers the other
+# half: updates available but not installed.
+#
+# Scheduled after apt-daily-upgrade.timer, which fires between 06:00
+# and 07:00 UTC.
+#
+# unattended-upgrades can mail on its own (Unattended-Upgrade::Mail),
+# but not here: it sends through /usr/sbin/sendmail, which is ssmtp to
+# smtp-out, and decides "reboot required" from the flag file, which
+# was missing on 2026-11-07 with a kernel pending.
+#
+# Mails every day until the reboot, deliberately: there is no state,
+# so a lost or held mail costs one day, not the whole warning.
+set -uo pipefail
+
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+
+# Injection seams: tests point these at stubs and fixtures.
+needrestart="${REBOOT_REPORT_NEEDRESTART:-needrestart}"
+notify="${REBOOT_REPORT_NOTIFY:-$repo_root/bin/notify}"
+dpkg_logs="${REBOOT_REPORT_DPKG_LOGS:-/var/log/dpkg.log*}"
+booted="${REBOOT_REPORT_BOOTED:-$(uptime -s)}"
+
+main() {
+  local batch
+
+  # -r l only lists. Never let this restart anything: docker.service
+  # is on the list after most library upgrades, and restarting it alone
+  # stops every container (the syslog driver races the logger).
+  if ! batch=$(timeout --kill-after=10s 120s "$needrestart" -b -r l 2>&1); then
+    report "reboot-report BROKEN" <<<"needrestart failed:"$'\n'"$batch"
+    exit 1
+  fi
+
+  local kernel services
+  kernel=$(pending_kernel <<<"$batch")
+  services=$(sed -n 's/^NEEDRESTART-SVC: /  /p' <<<"$batch" | sort)
+
+  [ -n "$kernel" ] || [ -n "$services" ] || exit 0
+
+  body | report "reboot needed"
+}
+
+body() {
+  if [ -n "$kernel" ]; then
+    echo "Kernel: $kernel"
+    echo
+  fi
+
+  if [ -n "$services" ]; then
+    echo "Services on replaced libraries ($(wc -l <<<"$services" | tr -d ' ')):"
+    echo "$services"
+    echo
+  fi
+
+  echo "Upgraded since boot ($booted):"
+  upgrades_since_boot | sed 's/^/  /'
+  echo
+  echo "Reboot with:"
+  echo "  sudo systemd-run --on-active=2 /bin/systemctl reboot"
+  echo
+  echo "@reboot make start brings the containers back in about 90 s,"
+  echo "and check-containers mails a boot check."
+}
+
+# KSTA 2 and 3 are an ABI-compatible and a version upgrade waiting.
+# 0 is "unknown", which would mail every day without anything to do.
+pending_kernel() {
+  awk -F': ' '
+    $1 == "NEEDRESTART-KCUR" { current = $2 }
+    $1 == "NEEDRESTART-KEXP" { expected = $2 }
+    $1 == "NEEDRESTART-KSTA" { status = $2 }
+    END {
+      if (status >= 2) print "running " current ", installed " expected
+    }
+  '
+}
+
+# What changed, so the mail says whether waiting is fine: a libssl3
+# behind sshd is not the same as a new man-db. A package upgraded twice
+# since boot shows as one line, from the first old version to the last
+# new one. Timestamps compare as strings, being zero-padded.
+upgrades_since_boot() {
+  # shellcheck disable=SC2086 # the glob is meant to expand
+  zcat -f $dpkg_logs 2>/dev/null |
+  awk -v booted="$booted" '
+    ($3 == "install" || $3 == "upgrade") && ($1 " " $2) >= booted
+  ' |
+  sort |
+  awk '
+    {
+      package = $4
+      sub(/:[^:]*$/, "", package)
+      if (!(package in old)) { old[package] = $5; order[++n] = package }
+      new[package] = $6
+    }
+    END {
+      if (n == 0) print "(none in the dpkg log)"
+      for (i = 1; i <= n; i++) print order[i] " " old[order[i]] " -> " new[order[i]]
+    }
+  ' |
+  sort
+}
+
+report() {
+  {
+    echo "Subject: RES $1"
+    echo "From: RES <system@feedsubscription.com>"
+    echo
+    cat
+  } | "$notify"
+}
+
+main "$@"

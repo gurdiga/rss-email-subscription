@@ -29,5 +29,6 @@ HOME=/root/src/rss-email-subscription
 @reboot make watch-msmtp
 */5 * * * * bin/check-containers
 2 7 * * * CHECK_CONTAINERS_REMIND=1 bin/check-containers
+17 8 * * * bin/reboot-report
 @weekly make resolver-report
 @daily make update-tor-exit-node-blocklist
