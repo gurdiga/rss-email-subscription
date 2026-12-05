@@ -4,10 +4,13 @@
 #
 # Mails while installed updates are not yet running: a kernel waiting
 # for a reboot, or services still mapping the libraries an upgrade
-# replaced. unattended-upgrades installs security fixes daily but never
-# reboots, so without this a patched OpenSSL can sit on disk for weeks
-# while sshd keeps the old one in memory. apticron covers the other
-# half: updates available but not installed.
+# replaced. Services alone get a restart, not a reboot, unless one of
+# them cannot be restarted on its own (see needs_reboot).
+#
+# unattended-upgrades installs security fixes daily but never reboots,
+# so without this a patched OpenSSL can sit on disk for weeks while
+# sshd keeps the old one in memory. apticron covers the other half:
+# updates available but not installed.
 #
 # Scheduled after apt-daily-upgrade.timer, which fires between 06:00
 # and 07:00 UTC.
@@ -17,8 +20,9 @@
 # smtp-out, and decides "reboot required" from the flag file, which
 # was missing on 2026-11-07 with a kernel pending.
 #
-# Mails every day until the reboot, deliberately: there is no state,
-# so a lost or held mail costs one day, not the whole warning.
+# Mails every day until the reboot or restart, deliberately: there is
+# no state, so a lost or held mail costs one day, not the whole
+# warning.
 set -uo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -46,7 +50,11 @@ main() {
 
   [ -n "$kernel" ] || [ -n "$services" ] || exit 0
 
-  body | report "reboot needed"
+  if needs_reboot; then
+    body | report "reboot needed"
+  else
+    body | report "restart needed"
+  fi
 }
 
 body() {
@@ -64,11 +72,25 @@ body() {
   echo "Upgraded since boot ($booted):"
   upgrades_since_boot | sed 's/^/  /'
   echo
-  echo "Reboot with:"
-  echo "  sudo reboot"
-  echo
-  echo "@reboot make start brings the containers back in about 90 s,"
-  echo "and check-containers mails a boot check."
+  if needs_reboot; then
+    echo "Reboot with:"
+    echo "  sudo reboot"
+    echo
+    echo "@reboot make start brings the containers back in about 90 s,"
+    echo "and check-containers mails a boot check."
+  else
+    echo "Restart with:"
+    echo "  sudo systemctl restart $(xargs <<<"$services")"
+  fi
+}
+
+# docker.service and containerd.service stop every container when
+# restarted alone, and the syslog driver races the logger on the way
+# back. dbus.service and systemd-logind.service are not safe to
+# restart on a running system; needrestart's own defaults never do.
+needs_reboot() {
+  [ -n "$kernel" ] && return 0
+  grep -qE '^  (docker|containerd|dbus|systemd-logind)\.service$' <<<"$services"
 }
 
 # KSTA 2 and 3 are an ABI-compatible and a version upgrade waiting.

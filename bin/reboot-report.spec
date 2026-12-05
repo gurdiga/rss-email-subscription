@@ -21,6 +21,7 @@ main() {
   test_nothing_pending
   test_kernel_only
   test_services_only
+  test_docker_service
   test_unknown_kernel_status
   test_needrestart_fails
   test_notify_fails
@@ -69,15 +70,29 @@ test_kernel_only() {
   run_script
   check "kernel only: mails" 'grep -q "^Kernel: running" "$mail"'
   check "kernel only: no services section" '! grep -q "^Services" "$mail"'
+  check "kernel only: reboot subject" 'grep -qx "Subject: RES reboot needed" "$mail"'
 }
 
 test_services_only() {
   setup
-  batch 1 cron.service
+  batch 1 packagekit.service cron.service
 
   run_script
   check "services only: no kernel line" '! grep -q "^Kernel" "$mail"'
   check "services only: lists the service" 'grep -qx "  cron.service" "$mail"'
+  check "services only: restart subject" 'grep -qx "Subject: RES restart needed" "$mail"'
+  check "services only: restart command" 'grep -qx "  sudo systemctl restart cron.service packagekit.service" "$mail"'
+  check "services only: no reboot" '! grep -q "reboot" "$mail"'
+}
+
+test_docker_service() {
+  setup
+  batch 1 cron.service docker.service
+
+  run_script
+  check "docker service: reboot subject" 'grep -qx "Subject: RES reboot needed" "$mail"'
+  check "docker service: reboot command" 'grep -qx "  sudo reboot" "$mail"'
+  check "docker service: no restart command" '! grep -q "systemctl restart" "$mail"'
 }
 
 test_unknown_kernel_status() {
