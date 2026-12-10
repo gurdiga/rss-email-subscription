@@ -2,9 +2,9 @@
 # and silently desync — the digest would win and the tag would be a decoration.
 # Index digest, not per-arch: it still resolves per-arch, so the same pin works
 # on an arm64 laptop and an amd64 server.
-ARG NODE_IMAGE=node:22.23-alpine3.23@sha256:6868d4695b947ee120bffaa463fecd68cde370d7bfec92955e7c8ac576b4f475
+ARG NODE_IMAGE=node:22.24-alpine3.25@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 ARG OPENSSL_VERSION=3.5.10-r0
-ARG BUSYBOX_VERSION=1.37.0-r31
+ARG BUSYBOX_VERSION=1.38.0-r9
 ARG GIT_REVISION
 
 ### --- build
