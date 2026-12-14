@@ -76,7 +76,9 @@ services:
     container_name: smtp-in
     hostname: smtp-in
     image: smtp-in
-    ports: ['25:25']
+    # IPv4 only: docker-proxy would hand IPv6 clients over from the
+    # bridge gateway, which smtpd_sender_restrictions trusts as our own.
+    ports: ['0.0.0.0:25:25']
     restart: always
     # Time for the entrypoint to drain the queue on stop, see run_postfix.
     stop_grace_period: 90s
