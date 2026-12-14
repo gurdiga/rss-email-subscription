@@ -17,6 +17,14 @@ relay_domains = feedsubscription.com, gurdiga.com, sandradodd.com
 virtual_alias_maps = hash:/etc/postfix/virtual
 maillog_file = /dev/stdout
 
+# Refuses our own domain as an envelope sender from strangers. postsrsd
+# leaves our domain unrewritten, so a forgery forwarded to Gmail comes
+# from our IP and passes SPF and DMARC there. SASL is Gmail's "send
+# mail as". 10.5.5.100 is the bridge gateway in docker-compose.yml: the
+# app's newsletters hairpin through it to subscribers on our relay
+# domains, and the host's own mail arrives through it too.
+smtpd_sender_restrictions = permit_sasl_authenticated, check_client_access cidr:{ {10.5.5.100/32 OK} }, check_sender_access inline:{ {feedsubscription.com = REJECT 5.7.1 Unauthenticated sender in feedsubscription.com} }
+
 # Refuses BDAT: the two BDAT bugs in this Postfix have no apt fix. Senders
 # fall back to DATA. Drop it when the base image moves to a Postfix that
 # carries the fixes — POSTFIX_3_11_6_ADVISORY.md has the assessment.
