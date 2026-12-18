@@ -49,25 +49,25 @@ Do it just after the daily send completes, for the longest observation window be
 
 ### The DKIM canary
 
-Worth proving on every rebuild, because a signing failure degrades deliverability instead of erroring: `milter_default_action` is `tempfail`, so an unreachable milter is loud, but a milter that signs with the wrong key is not. Read the signature off the queue file rather than inferring it from the far end:
+Worth proving on every rebuild, because a signing failure degrades deliverability instead of erroring: `milter_default_action` is `tempfail`, so an unreachable milter is loud, but a milter that signs with the wrong key, or not at all, is not.
+
+OpenDKIM can only log via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`); before that, its errors went nowhere. Every message logs `DKIM-Signature field added (s=mail, d=feedsubscription.com)` or, when it goes out unsigned, the reason, e.g. `no signing table match for '…'`. So the canary is a real message, read off the log:
 
 ```bash
-swaks --server 127.0.0.1:1587 --from system@feedsubscription.com --to <you> --h-Subject "DKIM canary"
-docker exec smtp-out postsuper -h <QID>   # grab QID from "250 Ok: queued as <QID>"
-docker exec smtp-out postcat -q <QID>     # expect DKIM-Signature: … d=feedsubscription.com; s=mail
-docker exec smtp-out postsuper -H <QID>   # release, or -d to drop it
+swaks --server 127.0.0.1:1587 --from system@feedsubscription.com --to vlad@feedsubscription.com --h-Subject "DKIM canary"
+docker logs --since 1m smtp-out 2>&1 | grep <QID>   # QID from "250 Ok: queued as <QID>"; expect "DKIM-Signature field added (s=mail, d=feedsubscription.com)", then status=sent
 ```
 
-Submitting on 1587 arrives as `client_name=app`, so it goes through `smtpd_milters` — the app's real path. `docker exec smtp-out sendmail` would exercise `non_smtpd_milters` instead. Releasing from hold logs a benign `qmgr_active_done_3_generic … No such file or directory` warning that `make watch-smtp-out` alerts on.
+It is delivered: there is no holding it, because on an idle queue smtp-out sends it before a `postsuper -h` can land. Submitting on 1587 arrives as `client_name=app`, so it goes through `smtpd_milters` — the app's real path. `docker exec smtp-out sendmail` would exercise `non_smtpd_milters` instead.
 
-The key itself can be checked without sending anything, against the published record:
+The log line shows the message was signed, not that the key matches the published record. Check that without sending anything:
 
 ```bash
 openssl rsa -in .tmp/opendkim-keys/feedsubscription.com.private -pubout
 dig +short TXT mail._domainkey.feedsubscription.com
 ```
 
-OpenDKIM can only log via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`); before that, its errors went nowhere. Every message logs `DKIM-Signature field added (s=mail, d=feedsubscription.com)` or, when it goes out unsigned, the reason, e.g. `no signing table match for '…'`. That shows a message was signed, not that the key matches the published record, which the key check above covers.
+Or end to end: `dkim=pass header.d=feedsubscription.com` in the delivered canary's `Authentication-Results`.
 
 ## What a CVE in this image can reach
 
