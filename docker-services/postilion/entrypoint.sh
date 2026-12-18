@@ -81,7 +81,7 @@ start_syslogd() {
   log "Starting syslogd"
   while true; do
     local status=0
-    busybox syslogd -n -O - || status=$?
+    syslogd --no-detach --no-klog --no-forward --mark=0 || status=$?
     log "syslogd exited with status ${status}, restarting"
     sleep 1
   done &

@@ -17,7 +17,7 @@ RUN echo 'Acquire::Retries "0";' > /etc/apt/apt.conf.d/99no-retries \
     'ca-certificates=20250419~deb12u2' \
     'procps=2:4.0.2-3' \
     'net-tools=2.10-0.1+deb12u2' \
-    'busybox=1:1.35.0-4+deb12u1+b1' \
+    'inetutils-syslogd=2:2.4-2+deb12u3' \
  && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p \
@@ -34,6 +34,7 @@ COPY etc/opendkim/opendkim.conf /etc/opendkim/opendkim.conf
 COPY etc/opendkim/KeyTable /etc/opendkim/KeyTable
 COPY etc/opendkim/SigningTable /etc/opendkim/SigningTable
 COPY etc/opendkim/TrustedHosts /etc/opendkim/TrustedHosts
+COPY etc/syslog.conf /etc/syslog.conf
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
