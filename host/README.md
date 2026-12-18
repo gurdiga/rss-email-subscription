@@ -1,6 +1,6 @@
 # Prod host config
 
-This is the prod configuration that lives outside the containers: root’s crontab and the two mail channels the host uses for its own alerts. The files mirror their paths on the host. `host/crontab` is root’s crontab.
+Prod configuration outside the containers: root’s crontab (`host/crontab`) and the two mail channels the host uses for its own alerts. The other files mirror their paths on the host.
 
 ## Workflow
 

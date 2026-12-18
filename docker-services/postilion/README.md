@@ -1,46 +1,44 @@
 # postilion
 
-Authenticated mail submission + DKIM signing for personal domains (first: gurdiga.com). Named after the rider who carried the mail coach’s post. Design doc: [POSTILION.md](../../POSTILION.md).
+Authenticated submission and DKIM signing for the personal domains, so Gmail can send as them. Named after the rider who carried the mail coach’s post. Design doc: [POSTILION.md](../../POSTILION.md).
 
-Inbound mail for these domains is NOT handled here — it arrives at smtp-in on port 25 (the domains are listed in smtp-in’s `relay_domains` and `virtual`).
-
-## Ports
-
-- Host `587` → container `587`: public submission (STARTTLS required, SASL PLAIN/LOGIN after TLS only). The container’s port-25 listener is disabled in `entrypoint.sh`.
+Inbound mail for these domains goes to smtp-in on port 25 (its `relay_domains` and `virtual`), not here.
 
 ## Policy
 
-- Only SASL-authenticated clients may relay: `smtpd_relay_restrictions = permit_sasl_authenticated, reject`.
-- One login per domain, derived from `etc/postfix/sender_logins` (e.g. `gurdiga@gurdiga.com` for gurdiga.com). Each login’s password comes from its own required env var `POSTILION_SASL_PASSWORD_<DOMAIN>` (dots/dashes → underscores, uppercased: `POSTILION_SASL_PASSWORD_GURDIGA_COM`). `sender_logins` also restricts which MAIL FROM addresses each login may use (`reject_sender_login_mismatch`).
-- Outgoing mail is DKIM-signed by OpenDKIM (selector `mail`, keys per domain in `etc/opendkim/KeyTable`). OpenDKIM can only log via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`): each message logs `DKIM-Signature field added (s=mail, d=…)` or, when it goes out unsigned, the reason, e.g. `no signing table match for '…'`.
+- Port 587 on the host, STARTTLS required, SASL PLAIN/LOGIN only after TLS. No port-25 listener.
+- Only authenticated clients may relay.
+- One login per domain, from `etc/postfix/sender_logins` (e.g. `vlad@gazde.md`), which also limits which MAIL FROM addresses each login may use (`reject_sender_login_mismatch`). Its password is in `POSTILION_SASL_PASSWORD_<DOMAIN>`: uppercased, dots and dashes become underscores.
+- OpenDKIM signs with selector `mail`, one key per domain in `etc/opendkim/KeyTable`. It logs only via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`): each message logs `DKIM-Signature field added (s=mail, d=…)`, or why it went out unsigned, e.g. `no signing table match for '…'`.
 
 ## Volumes
 
-- `./.tmp/opendkim-keys:/mnt/opendkim-keys:ro` — private DKIM keys, one `<domain>.private` per domain in KeyTable. Generate with `make dkim-key DKIM_DOMAIN=<domain>`. The container fails to start if any is missing.
-- Let’s Encrypt cert mounted as `/etc/postfix/cert/smtp.{cert,key}` (same files as smtp-in). Because these are bind-mounted files, renewal leaves the container holding stale inodes — hence the weekly `make restart-postilion` cron.
-- `./.tmp/postilion-queue:/var/spool/postfix` — postfix queue persists across restarts.
+- `.tmp/opendkim-keys` at `/mnt/opendkim-keys`, read-only: one `<domain>.private` per KeyTable domain, from `make dkim-key DKIM_DOMAIN=<domain>`. The container won’t start with one missing.
+- The Let’s Encrypt cert at `/etc/postfix/cert/smtp.{cert,key}`, the same files as smtp-in. Renewal leaves bind-mounted files stale, hence the weekly `make restart-postilion` in cron.
+- `.tmp/postilion-queue` at `/var/spool/postfix`.
 
-## Mail client settings (Gmail “send mail as”)
+## Gmail “Send mail as”
 
-- SMTP server: `feedsubscription.com` (matches the TLS cert; do NOT use the domain’s own name), port `587`, TLS.
-- Username: the domain’s login from `sender_logins` (e.g. `gurdiga@gurdiga.com`); password: the domain’s `POSTILION_SASL_PASSWORD_<DOMAIN>` from prod `.env`.
+Server `feedsubscription.com` (the name on the cert, not the domain’s own), port 587, TLS. Username: the domain’s login from `sender_logins`; password: its `POSTILION_SASL_PASSWORD_<DOMAIN>` in prod `.env`.
 
-## Droplet-origin mail to the hosted domains
+## Mail from the droplet to the hosted domains
 
-Mail originated on the droplet itself (ssmtp, smtp-out, or postilion: Gmail send-as to your own domains) addressed to a personal domain used to bounce with “mail for &lt;domain&gt; loops back to myself”: smtp-out’s loop detection compares the EHLO reply hostname of the server it connects to against its own `myhostname`, and both containers used `feedsubscription.com`. Fixed by setting smtp-in’s `myhostname = mx.feedsubscription.com` (with `smtp_helo_name` pinned to `feedsubscription.com` so outbound HELO/SPF is unchanged) — droplet-origin mail now relays through smtp-in like any external mail. Don’t “simplify” smtp-in’s hostname back to feedsubscription.com.
+Mail from ssmtp, smtp-out or postilion to a hosted domain goes out through the public MX into smtp-in, like external mail. It used to bounce with “mail for &lt;domain&gt; loops back to myself”, because Postfix compares the remote server’s EHLO name with its own `myhostname`, and every container used `feedsubscription.com`. smtp-in now uses `mx.feedsubscription.com`, with `smtp_helo_name = feedsubscription.com` so outbound HELO and SPF are unchanged. Don’t “simplify” it back.
 
-## Adding a domain (config-only; no code changes)
+## Adding a domain
 
-1. `make dkim-key DKIM_DOMAIN=example.com` — on prod for the real key, locally for a throwaway. Publishable DNS record lands in `.tmp/opendkim-keys/example.com.txt`.
-2. postilion config lines: `etc/postfix/sender_logins` (`@example.com gurdiga@example.com` — its own login), `etc/opendkim/KeyTable` + `etc/opendkim/SigningTable` (selector `mail`).
-3. New password: `POSTILION_SASL_PASSWORD_EXAMPLE_COM` in prod `.env` (+ `.env.sample`) and in the `postilion` service environment in `docker-compose.yml`. Put it in prod `.env` *before* `git pull` there: the compose file requires it (`${…?}`), so every `docker compose` call fails without it. Keep it shell-safe (`openssl rand -hex 24`): Makefile targets `source .env` in bash, so an `&` or `;` splits the line and the error message prints part of the password.
-4. smtp-in: append to `relay_domains` in `etc/postfix/main.cf.override` + add the `virtual` line.
-5. Rebuild + restart postilion and smtp-in: `make smtp-in postilion start` on prod, after step 1’s key exists there (the entrypoint refuses to start without it).
-6. New `dns/example.com.txt` (see `dns/gazde.md.txt` for the pattern); publish its records. Do this after step 5, or mail sent to the new MX bounces until smtp-in accepts the domain.
+Config only, no code:
 
-## Publishing DNS records on Cloudflare
+1. `make dkim-key DKIM_DOMAIN=example.com`: on prod for the real key, locally for a throwaway. The DNS record lands in `.tmp/opendkim-keys/example.com.txt`.
+2. postilion: `etc/postfix/sender_logins` (`@example.com vlad@example.com`), `etc/opendkim/KeyTable` and `etc/opendkim/SigningTable`.
+3. Password: `POSTILION_SASL_PASSWORD_EXAMPLE_COM` in prod `.env`, `.env.sample`, and postilion’s environment in `docker-compose.yml`. Add it to prod `.env` before `git pull` there, or every `docker compose` call fails (`${…?}`). Make it shell-safe (`openssl rand -hex 24`): Makefile targets `source .env` in bash, so an `&` or `;` splits the line, and the error prints part of the password.
+4. smtp-in: `relay_domains` in `etc/postfix/main.cf.override`, and a `virtual` line.
+5. On prod, `make smtp-in postilion start`, once step 1’s key exists there.
+6. `dns/example.com.txt` (pattern: `dns/gazde.md.txt`), then publish it as below. Only after step 5: until smtp-in accepts the domain, mail to the new MX bounces.
 
-The personal domains’ DNS is on Cloudflare, which `dns/update.sh` (DigitalOcean-only) doesn’t manage. The `cf` CLI does, once `cf auth login` has run:
+## Publishing DNS on Cloudflare
+
+The personal domains’ DNS is on Cloudflare, which `dns/update.sh` (DigitalOcean-only) doesn’t cover. The `cf` CLI does, after `cf auth login`:
 
 ```bash
 cf dns records create -z example.com --body '{"type":"A","name":"mx.example.com","content":"207.154.253.211","ttl":3600,"proxied":false}'
@@ -50,20 +48,20 @@ cf dns records create -z example.com --body '{"type":"TXT","name":"_dmarc.exampl
 cf dns records create -z example.com --body '{"type":"TXT","name":"mail._domainkey.example.com","content":"\"v=DKIM1; h=sha256; k=rsa; p=…\"","ttl":3600}'
 ```
 
-- `proxied: false` on the A record: a proxied (orange-cloud) record breaks SMTP and makes SPF resolve to Cloudflare’s edge.
-- TXT content carries its own double quotes inside the JSON string.
-- The DKIM `p=` value comes from `.tmp/opendkim-keys/example.com.txt`, which `opendkim-genkey` splits into several quoted chunks: join them into one string.
-- Cloudflare Email Routing must stay off (`cf email-routing settings get -z example.com` shows `"enabled": false`): turning it on replaces the MX records with its own.
-- `--dry-run` only builds the request; it doesn’t check permissions.
+- The A record must be DNS-only (`"proxied":false`): proxying breaks SMTP and points SPF at Cloudflare’s edge.
+- TXT content carries its own double quotes.
+- `opendkim-genkey` splits the key in `.tmp/opendkim-keys/example.com.txt` into quoted chunks: join them into one `p=` string.
+- Email Routing must stay off (`cf email-routing settings get -z example.com`): turning it on replaces the MX records.
+- `--dry-run` only builds the request; it proves nothing about permissions.
 
-Verify against the zone’s own nameserver rather than a caching resolver (TXT records take ~20 s to appear there), then send a test message through the whole path:
+Check against the zone’s own nameserver, where TXT records take ~20 s to show, then send a test through the whole path:
 
 ```bash
-dig @1.1.1.1 +short NS example.com   # e.g. duke.ns.cloudflare.com
+dig @1.1.1.1 +short NS example.com                 # e.g. duke.ns.cloudflare.com
 dig @duke.ns.cloudflare.com +short MX example.com
 docker exec postilion opendkim-testkey -d example.com -s mail -vvv   # "key OK"; "not secure" only means no DNSSEC
 
-# On prod: smtp-out looks up the new MX and hands it to smtp-in, which forwards to Gmail.
+# On prod: smtp-out looks up the new MX and hands the message to smtp-in, which forwards it to Gmail.
 printf 'Subject: example.com inbound test\n\ntest\n' |
   docker exec -i smtp-out sendmail -f test@feedsubscription.com someone@example.com
 docker logs --since 1m smtp-in 2>&1 | grep status=   # status=sent to gurdiga@gmail.com

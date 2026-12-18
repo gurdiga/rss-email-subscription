@@ -1,89 +1,60 @@
 # smtp-out
 
-Debian-based Postfix + OpenDKIM container for outbound email delivery.
+Postfix and OpenDKIM for all of the app’s outbound mail. It publishes only `127.0.0.1:1587` (container port 587); the app reaches it on the Docker network as `smtp://smtp-out:587` (`SMTP_CONNECTION_STRING`).
 
-## Ports
+The host’s ssmtp also relays through `localhost:1587`, for `watch-msmtp` only (see [host/README.md](../../host/README.md)). If the port changes, update `docker-compose.yml` and `host/etc/ssmtp/ssmtp.conf`.
 
-| Scope | Port | Notes |
-|-------|------|-------|
-| Container-internal | 587 | Postfix submission port |
-| Host-exposed | 1587 | `127.0.0.1:1587->587/tcp` |
+Bind mounts: the queue at `.tmp/postfix-queue/`, so replacing the container keeps queued mail, and the DKIM keys at `.tmp/opendkim-keys/`, read-only.
 
-## Dependencies on host configuration
-
-### `/etc/ssmtp/ssmtp.conf`
-
-Alerts now go out through `bin/notify`, which uses msmtp and Gmail directly, so that a mail outage cannot silence the alert about itself. `ssmtp` is left with exactly one caller — `watch-msmtp`, which reports failures of that channel and therefore must not use it — and relays through smtp-out:
-
-```
-mailhub=localhost:1587
-```
-
-If this port ever changes, update both `docker-compose.yml` and this file.
-
-### `.env`
-
-The app connects to smtp-out via the Docker internal network:
-
-```
-SMTP_CONNECTION_STRING=smtp://smtp-out:587
-```
-
-## Persistent data
-
-- **Queue**: `.tmp/postfix-queue/` — mounted as `/var/spool/postfix` to survive container restarts
-- **DKIM keys**: `.tmp/opendkim-keys/` — mounted read-only at `/mnt/opendkim-keys`
+delmon tracks deliveries by tailing this container’s log, which syslog-ng names after the container: renaming it means updating `SMTP_OUT_LOG` in `docker-compose.yml`.
 
 ## Rebuilding
 
-A rebuild re-runs `apt-get upgrade`, so it moves every unpinned package, not only the one whose pin you edited. Four things bound what it can disturb: `postfix` and `opendkim` are version-pinned and stay put; no configuration is baked from outside the image; the DKIM keys are bind-mounted read-only, so signing keys cannot be touched; and the queue is a bind mount, so replacing the container never drops queued mail. What genuinely changes is the TLS libraries.
+A rebuild re-runs `apt-get upgrade`, so every unpinned package moves, mostly the TLS libraries. `postfix` and `opendkim` are pinned, and the keys and queue are bind mounts, so those stay put.
 
-Do it just after the daily send completes, for the longest observation window before the next one, and with the queue empty (`docker exec smtp-out postqueue -p`).
+Do it just after the daily send, with the queue empty (`docker exec smtp-out postqueue -p`), for the longest watch before the next one.
 
-1. **Tag the current image first** — `docker tag smtp-out:latest smtp-out:rollback-$(date -u +%F)`. This is the entire safety net.
+1. `docker tag smtp-out:latest smtp-out:rollback-$(date -u +%F)`: the only safety net.
 2. `make smtp-out start`.
-3. Verify, in order: `postconf -n` diffs clean against the same output captured before the swap; `docker logs smtp-out --since 5m` shows no opendkim errors; the canary below signs; `postqueue -p` is empty.
-4. Watch the next scheduled send end to end — `"sent":N,"failed":0` in the sending report, then `status=sent` and `removed` per message. Anything `deferred` or `bounced` above baseline is the signal to roll back.
+3. Check that `postconf -n` matches its output from before, `docker logs smtp-out --since 5m` shows no opendkim errors, the canary below signs, and `postqueue -p` is empty.
+4. Watch the next send: `"sent":N,"failed":0` in the sending report, then `status=sent` and `removed` per message. `deferred` or `bounced` above baseline means roll back.
 
-**Rollback:** `docker tag smtp-out:rollback-YYYY-MM-DD smtp-out:latest && make start`. Seconds, no rebuild, queue intact.
+Rollback: `docker tag smtp-out:rollback-YYYY-MM-DD smtp-out:latest && make start`. Seconds, no rebuild, queue intact.
 
 ### The DKIM canary
 
-Worth proving on every rebuild, because a signing failure degrades deliverability instead of erroring: `milter_default_action` is `tempfail`, so an unreachable milter is loud, but a milter that signs with the wrong key, or not at all, is not.
+A signing failure degrades deliverability without erroring: `milter_default_action = tempfail` makes an unreachable milter loud, but not one that signs with the wrong key, or not at all.
 
-OpenDKIM can only log via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`); before that, its errors went nowhere. Every message logs `DKIM-Signature field added (s=mail, d=feedsubscription.com)` or, when it goes out unsigned, the reason, e.g. `no signing table match for '…'`. So the canary is a real message, read off the log:
+OpenDKIM logs only via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`). Each message logs `DKIM-Signature field added (s=mail, d=feedsubscription.com)`, or why it went out unsigned, e.g. `no signing table match for '…'`:
 
 ```bash
 swaks --server 127.0.0.1:1587 --from system@feedsubscription.com --to vlad@feedsubscription.com --h-Subject "DKIM canary"
-docker logs --since 1m smtp-out 2>&1 | grep <QID>   # QID from "250 Ok: queued as <QID>"; expect "DKIM-Signature field added (s=mail, d=feedsubscription.com)", then status=sent
+docker logs --since 1m smtp-out 2>&1 | grep <QID>   # QID from "queued as <QID>"
 ```
 
-It is delivered: there is no holding it, because on an idle queue smtp-out sends it before a `postsuper -h` can land. Submitting on 1587 arrives as `client_name=app`, so it goes through `smtpd_milters` — the app's real path. `docker exec smtp-out sendmail` would exercise `non_smtpd_milters` instead.
+The canary gets delivered: on an idle queue it’s gone before `postsuper -h` could hold it. Submitting on 1587 takes the app’s path (`smtpd_milters`); `docker exec smtp-out sendmail` would take `non_smtpd_milters` instead.
 
-The log line shows the message was signed, not that the key matches the published record. Check that without sending anything:
+The log shows the message was signed, not that the key matches the published record. Check that without sending anything:
 
 ```bash
 openssl rsa -in .tmp/opendkim-keys/feedsubscription.com.private -pubout
 dig +short TXT mail._domainkey.feedsubscription.com
 ```
 
-Or end to end: `dkim=pass header.d=feedsubscription.com` in the delivered canary's `Authentication-Results`.
+Or end to end: `dkim=pass header.d=feedsubscription.com` in the delivered canary’s `Authentication-Results`.
 
 ## What a CVE in this image can reach
 
-Observed 2026-08-09; re-check the linkage if the package set changes.
+Observed 2026-08-09, syslogd added 2026-12-18; re-check the linkage when the package set changes.
 
-Nothing can connect to smtp-out from the internet — it publishes `127.0.0.1:1587` only. But it initiates TLS to arbitrary MX servers, so a hostile receiving MX is an external attacker against whatever handles that connection. That is OpenSSL and glibc, not GnuTLS:
+Nothing on the internet can connect to smtp-out. But it opens TLS to arbitrary MX servers, so a hostile MX can attack whatever handles that connection: OpenSSL and glibc, not GnuTLS.
 
 ```
 postfix smtp   → libssl.so.3, libcrypto.so.3      (OpenSSL)
 postfix tlsmgr → libssl.so.3, libcrypto.so.3      (OpenSSL)
 libgnutls30    ← pulled in by libldap-2.5-0 and apt
 opendkim       → libssl.so.3 AND libgnutls.so.30  (via libunbound)
+syslogd        → libc only; listens on /dev/log, no network
 ```
 
-GnuTLS is present but reachable only through LDAP lookups, which are not configured, or through libunbound's TLS, which opendkim never uses because it runs `Mode s` (sign-only) and resolves nothing. By the same reasoning the perl and unbound CVEs that have no upstream fix are not a concern: no perl process runs in the container, and no unbound daemon runs anywhere.
-
-## Delivery monitoring
-
-`delmon` tails the log file named by its `SMTP_OUT_LOG` env var (set in `docker-compose.yml`) to track per-message delivery status. The filename is determined by syslog-ng based on the container name, so if this container is ever renamed, update `SMTP_OUT_LOG` in `docker-compose.yml` accordingly.
+GnuTLS is reachable only through LDAP lookups, which aren’t configured, or libunbound’s TLS, which opendkim never uses: it runs `Mode s` (sign-only) and resolves nothing. For the same reason, the perl and unbound CVEs with no upstream fix don’t matter: no perl process runs in the container, and no unbound daemon runs anywhere.
