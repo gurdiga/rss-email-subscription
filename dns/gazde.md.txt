@@ -24,6 +24,7 @@ MX      @                3600   10  mx.gazde.md
 # to cover. Tighten ~all to -all after 2-4 weeks of clean DMARC reports.
 TXT     @                3600   0   v=spf1 a:mx.gazde.md ~all
 # DKIM public key: from prod .tmp/opendkim-keys/gazde.md.txt
-TXT     mail._domainkey  3600   0   DKIM_PENDING
+# (generated with `make dkim-key DKIM_DOMAIN=gazde.md` on 2026-12-18)
+TXT     mail._domainkey  3600   0   v=DKIM1; h=sha256; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2/ASjFCnj6G3qowQca+McOkeIclRXB5cgYQhS12rlfsk6LZ76Wyv6P7bsu0vJchbUxGbMHxYPAcEPvtcLHMLgX3+ahV1M4lbGoaK3VJ7RWjuxhSIumPKy4Mv44BOlh7MTw1U+qC4TDRq+m5bStoe+jhfTTurEts/cSq+Q0ETZpVaN6inHUax487Qqapmsz9aGmnuVziXUfTZCf1iZFpuaQIsJusiafQhth1O/n7JZj0ePInExSiptQP2iDJ1cpNSjOwZTx1RJRvWMkT/yg/SCfUr7X+N3baGsEpS2lk9RTq9ba+Q0Ti2Pg5TVwbOqKbfHplnZqH1BNeGgnXSKq8gOwIDAQAB
 # DMARC: p=none initially; move to quarantine/reject after clean reports
 TXT     _dmarc           3600   0   v=DMARC1; p=none; rua=mailto:dmarc-reports@gazde.md; ri=604800
