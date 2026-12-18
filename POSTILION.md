@@ -51,7 +51,7 @@ A new dedicated container **postilion** handles everything outbound for personal
   ```
 
   Global (not per-listener `-o`) settings are fine because this container serves only submission.
-- **etc/postfix/virtual** — `@gurdiga.com gurdiga@gmail.com` (so Gmail’s send-as verification email to gurdiga@gurdiga.com short-circuits to Gmail without a loop through the public MX).
+- **etc/postfix/virtual** — `@gurdiga.com gurdiga@gmail.com` (so Gmail’s send-as verification email to gurdiga@gurdiga.com short-circuits to Gmail without a loop through the public MX). *Removed 2026-12-18: the loop was fixed by smtp-in’s hostname change in 2b9343dc, Gmail’s verification email arrives from Google via smtp-in anyway, and the map never matched a message.*
 - **etc/postfix/sender_logins** — `@gurdiga.com gurdiga@gurdiga.com` (the authenticated user may send as any @gurdiga.com address, nothing else; future domains add a line mapping to their own login).
 - **etc/sasl2/smtpd.conf** — `auxprop_plugin: sasldb` / `mech_list: PLAIN LOGIN` (only offered after STARTTLS).
 - **etc/opendkim/** — `opendkim.conf` (copy of smtp-out’s: Mode s, Selector mail, socket inet:8891@127.0.0.1, OversignHeaders From), `KeyTable` (`mail._domainkey.gurdiga.com gurdiga.com:mail:/etc/opendkim/keys/gurdiga.com.private`), `SigningTable` (`gurdiga.com mail._domainkey.gurdiga.com`), `TrustedHosts` (`127.0.0.1`, `localhost`). SASL-authenticated senders are signed by OpenDKIM by default (postfix passes `{auth_type}` milter macros) — verified in rollout step 5.
@@ -87,7 +87,7 @@ A new dedicated container **postilion** handles everything outbound for personal
 ## Adding a domain later (README checklist; no code changes)
 
 1. `make dkim-key DKIM_DOMAIN=example.com` (on prod for the real key; locally for a throwaway).
-2. postilion config lines: `main.cf.override` (`virtual_alias_domains` list), `virtual` (`@example.com gurdiga@gmail.com`), `sender_logins` (`@example.com gurdiga@example.com` — its own login), `KeyTable` + `SigningTable` (selector `mail`).
+2. postilion config lines: `sender_logins` (`@example.com gurdiga@example.com` — its own login), `KeyTable` + `SigningTable` (selector `mail`).
 3. New password: `POSTILION_SASL_PASSWORD_EXAMPLE_COM` in prod `.env` (+ `.env.sample`) and in the postilion service environment in `docker-compose.yml`.
 4. smtp-in: `relay_domains` list + `virtual` line.
 5. New `dns/example.com.txt`; publish MX/SPF/DKIM/DMARC on the domain’s DNS.
@@ -119,7 +119,7 @@ TXT   _dmarc          v=DMARC1; p=none; rua=mailto:dmarc-reports@gurdiga.com; ri
 5. Test submission end-to-end (doesn’t depend on MX): swaks auth send → Gmail “Show original” shows SPF/DKIM/DMARC pass for gurdiga.com.
 6. Flip inbound: disable Cloudflare Email Routing, add the MX record, drop `include:_spf.mx.cloudflare.net` from SPF.
 7. Test inbound: external mail → anything@gurdiga.com → arrives at gurdiga@gmail.com (Return-Path `SRS0=…@feedsubscription.com` is correct, not a bug).
-8. Configure Gmail send-as: SMTP server `feedsubscription.com`, port 587, user `gurdiga@gurdiga.com`, password from prod `.env`, TLS. Verification email flows through the new listener → virtual alias → gurdiga@gmail.com.
+8. Configure Gmail send-as: SMTP server `feedsubscription.com`, port 587, user `gurdiga@gurdiga.com`, password from prod `.env`, TLS. Gmail sends the verification email itself, from Google, so it arrives through the MX and smtp-in.
 9. mail-tester.com check from Gmail send-as; watch `.tmp/logs/feedsubscription/postilion.log`.
 10. Add `restart-postilion` to prod crontab `@weekly` (next to restart-smtp-in); monitor DMARC reports; tighten SPF/DMARC later.
 

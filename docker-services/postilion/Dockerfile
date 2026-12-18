@@ -27,7 +27,6 @@ RUN mkdir -p \
 
 # NOTE: All postfix lookup tables are texthash: — no postmap/BerkeleyDB.
 COPY etc/postfix/sasl/smtpd.conf /etc/postfix/sasl/smtpd.conf
-COPY etc/postfix/virtual /etc/postfix/virtual
 COPY etc/postfix/sender_logins /etc/postfix/sender_logins
 COPY etc/postfix/main.cf.override /etc/postfix/main.cf.override
 COPY etc/opendkim/opendkim.conf /etc/opendkim/opendkim.conf
