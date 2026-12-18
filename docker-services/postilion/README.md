@@ -12,7 +12,7 @@ Inbound mail for these domains is NOT handled here — it arrives at smtp-in on 
 
 - Only SASL-authenticated clients may relay: `smtpd_relay_restrictions = permit_sasl_authenticated, reject`.
 - One login per domain, derived from `etc/postfix/sender_logins` (e.g. `gurdiga@gurdiga.com` for gurdiga.com). Each login’s password comes from its own required env var `POSTILION_SASL_PASSWORD_<DOMAIN>` (dots/dashes → underscores, uppercased: `POSTILION_SASL_PASSWORD_GURDIGA_COM`). `sender_logins` also restricts which MAIL FROM addresses each login may use (`reject_sender_login_mismatch`).
-- Outgoing mail is DKIM-signed by OpenDKIM (selector `mail`, keys per domain in `etc/opendkim/KeyTable`). OpenDKIM can only log via syslog, so the entrypoint runs busybox `syslogd` writing to stdout: each message logs `DKIM-Signature field added (s=mail, d=…)` or, when it goes out unsigned, the reason, e.g. `no signing table match for '…'`.
+- Outgoing mail is DKIM-signed by OpenDKIM (selector `mail`, keys per domain in `etc/opendkim/KeyTable`). OpenDKIM can only log via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`): each message logs `DKIM-Signature field added (s=mail, d=…)` or, when it goes out unsigned, the reason, e.g. `no signing table match for '…'`.
 - `etc/postfix/virtual` short-circuits mail addressed *to* the personal domains (e.g. Gmail’s send-as verification email) straight to gurdiga@gmail.com.
 
 ## Volumes
