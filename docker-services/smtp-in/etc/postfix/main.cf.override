@@ -13,7 +13,7 @@ smtp_address_preference = ipv4
 myhostname = mx.feedsubscription.com
 smtp_helo_name = feedsubscription.com
 mydestination = localhost
-relay_domains = feedsubscription.com, gurdiga.com, sandradodd.com
+relay_domains = feedsubscription.com, gurdiga.com, sandradodd.com, gazde.md
 virtual_alias_maps = hash:/etc/postfix/virtual
 maillog_file = /dev/stdout
 

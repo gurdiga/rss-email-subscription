@@ -1,0 +1,29 @@
+# DNS records for gazde.md — mail-related records only.
+#
+# NOTE: gazde.md DNS is hosted on Cloudflare and is NOT managed by
+# dns/update.sh (which is DigitalOcean-only). This file is the reference
+# copy; the records were created with the cf CLI
+# (`cf dns records create -z gazde.md --body '{...}'`).
+#
+# All records below must be DNS-only (grey cloud): proxying breaks SMTP
+# and would make SPF resolve to Cloudflare edge IPs.
+# The apex AAAA 100:: record belongs to the website's Worker and is
+# read-only; don't touch it.
+# Cloudflare Email Routing must stay disabled: enabling it replaces the
+# MX records with its own.
+#
+# Format: TYPE NAME TTL PRIORITY DATA (same as feedsubscription.com.txt)
+
+# --- Mail ---
+A       mx               3600   0   207.154.253.211  # the feedsubscription.com droplet
+MX      @                3600   10  mx.gazde.md
+
+# --- Email authentication ---
+# SPF: no include:_spf.google.com, unlike gurdiga.com — Gmail sends as
+# gazde.md only through postilion, so there is no Google-originated mail
+# to cover. Tighten ~all to -all after 2-4 weeks of clean DMARC reports.
+TXT     @                3600   0   v=spf1 a:mx.gazde.md ~all
+# DKIM public key: from prod .tmp/opendkim-keys/gazde.md.txt
+TXT     mail._domainkey  3600   0   DKIM_PENDING
+# DMARC: p=none initially; move to quarantine/reject after clean reports
+TXT     _dmarc           3600   0   v=DMARC1; p=none; rua=mailto:dmarc-reports@gazde.md; ri=604800
