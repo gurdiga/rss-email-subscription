@@ -16,6 +16,7 @@ RUN echo 'Acquire::Retries "0";' > /etc/apt/apt.conf.d/99no-retries \
     'bind9-dnsutils=1:9.18.49-1~deb12u3' \
     'procps=2:4.0.2-3' \
     'net-tools=2.10-0.1+deb12u2' \
+    'inetutils-syslogd=2:2.4-2+deb12u3' \
  && rm -rf /var/lib/apt/lists/*
 
 # Create required directories
@@ -31,6 +32,7 @@ COPY etc/opendkim/opendkim.conf /etc/opendkim/opendkim.conf
 COPY etc/opendkim/KeyTable /etc/opendkim/KeyTable
 COPY etc/opendkim/SigningTable /etc/opendkim/SigningTable
 COPY etc/opendkim/TrustedHosts /etc/opendkim/TrustedHosts
+COPY etc/syslog.conf /etc/syslog.conf
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # TODO(debian-upgrade): postmap uses BerkeleyDB, deprecated in Postfix 3.11+.

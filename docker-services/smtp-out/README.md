@@ -67,6 +67,8 @@ openssl rsa -in .tmp/opendkim-keys/feedsubscription.com.private -pubout
 dig +short TXT mail._domainkey.feedsubscription.com
 ```
 
+OpenDKIM can only log via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`); before that, its errors went nowhere. Every message logs `DKIM-Signature field added (s=mail, d=feedsubscription.com)` or, when it goes out unsigned, the reason, e.g. `no signing table match for '…'`. That shows a message was signed, not that the key matches the published record, which the key check above covers.
+
 ## What a CVE in this image can reach
 
 Observed 2026-08-09; re-check the linkage if the package set changes.
