@@ -33,6 +33,32 @@ apply_postfix_config() {
     "comcast-throttle_destination_concurrency_failed_cohort_limit=10"
 }
 
+# opendkim can only log through syslog, and the container has no /dev/log
+# otherwise, so without this its errors and signing decisions are dropped.
+# Postfix doesn’t need it: postlogd writes maillog_file itself. The loop
+# restarts syslogd rather than taking postfix down, because losing the
+# log costs nothing in delivery; `|| status=$?` keeps set -e from ending
+# the loop on the first nonzero exit.
+start_syslogd() {
+  log "Starting syslogd"
+  while true; do
+    local status=0
+    syslogd --no-detach --no-klog --no-forward --mark=0 || status=$?
+    log "syslogd exited with status ${status}, restarting"
+    sleep 1
+  done &
+
+  for _ in $(seq 1 50); do
+    if [ -S /dev/log ]; then
+      return 0
+    fi
+
+    sleep 0.1
+  done
+
+  fail "syslogd did not create /dev/log"
+}
+
 configure_opendkim() {
   local source_dir="/mnt/opendkim-keys"
   local dest_dir="/etc/opendkim/keys"
@@ -107,6 +133,7 @@ main() {
   cp -f /etc/nsswitch.conf /var/spool/postfix/etc/nsswitch.conf
 
   apply_postfix_config
+  start_syslogd
   configure_opendkim
 
   supervise_milter &
