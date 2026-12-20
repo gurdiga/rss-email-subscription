@@ -4,7 +4,7 @@
 # on an arm64 laptop and an amd64 server.
 ARG NODE_IMAGE=node:22.24-alpine3.25@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 ARG OPENSSL_VERSION=3.5.10-r0
-ARG BUSYBOX_VERSION=1.38.0-r9
+ARG BUSYBOX_VERSION=1.38.0-r13
 ARG GIT_REVISION
 
 ### --- build
