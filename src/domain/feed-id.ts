@@ -1,6 +1,7 @@
 import { isString, makeErr, Result, hasKind } from '../shared/lang';
 import { si } from '../shared/string-utils';
 import { allowedCharacters } from './email-address-making';
+import { reservedFeedIds } from './reserved-feed-ids';
 
 export interface FeedId {
   kind: 'FeedId';
@@ -48,6 +49,10 @@ export function makeFeedId(input: any, field = 'id'): Result<FeedId> {
   };
 
   return feedId;
+}
+
+export function isReservedFeedId(feedId: FeedId): boolean {
+  return reservedFeedIds.has(feedId.value.toLowerCase());
 }
 
 export function makeSampleFeedId(): FeedId {

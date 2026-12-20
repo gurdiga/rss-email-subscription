@@ -1,6 +1,7 @@
 import { diffString } from 'json-diff';
 import { isAccountId } from '../../domain/account';
 import { EditFeedResponse, Feed, makeEditFeedRequest } from '../../domain/feed';
+import { isReservedFeedId } from '../../domain/feed-id';
 import { applyEditFeedRequest } from '../../domain/feed-storage';
 import { makeAppError, makeInputError, makeNotAuthenticatedError, makeSuccess } from '../../shared/api-response';
 import { isErr } from '../../shared/lang';
@@ -30,14 +31,25 @@ export const editFeed: AppRequestHandler = async function editFeed(reqId, reqBod
     return makeInputError(editFeedRequest.reason, editFeedRequest.field);
   }
 
-  const feedAccountId = getFeedAccountId(editFeedRequest.id, app.storage, reqId);
+  const feedIdHasChanged = editFeedRequest.id.value != editFeedRequest.initialId.value;
+
+  if (feedIdHasChanged && isReservedFeedId(editFeedRequest.id)) {
+    logWarning('Refused a reserved feed ID', {
+      id: editFeedRequest.id.value,
+      initialId: editFeedRequest.initialId.value,
+    });
+    return makeInputError('Feed ID is taken', 'id');
+  }
+
+  // The check ignores case, so without this, changing only the case of
+  // an ID would collide with the feed being renamed.
+  const renamedFeed = { accountId, feedId: editFeedRequest.initialId };
+  const feedAccountId = getFeedAccountId(editFeedRequest.id, app.storage, reqId, renamedFeed);
 
   if (isErr(feedAccountId)) {
     logError(si`Failed to check if ${getFeedAccountId.name}`, { reason: feedAccountId.reason });
     return makeAppError();
   }
-
-  const feedIdHasChanged = editFeedRequest.id.value != editFeedRequest.initialId.value;
 
   if (feedIdHasChanged && isAccountId(feedAccountId)) {
     const errorMessage =

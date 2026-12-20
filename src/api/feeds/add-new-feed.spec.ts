@@ -4,12 +4,14 @@ import { getAccountIdByEmail } from '../../domain/account-crypto';
 import { storeAccount } from '../../domain/account-storage';
 import { demoAccountEmail } from '../../domain/demo-account';
 import { AddNewFeedRequestData, FeedStatus } from '../../domain/feed';
-import { isFeedNotFound, loadFeed } from '../../domain/feed-storage';
+import { accountHasFeed, isFeedNotFound, loadFeed, storeFeed } from '../../domain/feed-storage';
 import { isErr } from '../../shared/lang';
 import { si } from '../../shared/string-utils';
 import {
   makeTestAccount,
+  makeTestAccountId,
   makeTestEmailAddress,
+  makeTestFeed,
   makeTestFeedId,
   purgeTestStorageFromSnapshot,
 } from '../../shared/test-utils';
@@ -68,6 +70,28 @@ describe(addNewFeed.name, () => {
 
     expect(subscriberAddresses).to.deep.equal([demoAccountEmail]);
     expect(subscriberAddresses).not.to.include(victimReplyTo);
+  });
+
+  it('refuses a reserved feed ID', async () => {
+    const { app, session, accountId } = await setUpDemoSession();
+    const request = { ...makeAddNewFeedRequest(), id: 'Hello' };
+
+    const response = await addNewFeed('req', request, {}, session, app, makeMockRegenerateSession(session));
+
+    expect(response).to.deep.include({ kind: 'InputError', message: 'Feed ID is taken', field: 'id' });
+    expect(accountHasFeed(accountId, makeTestFeedId('Hello'), app.storage)).to.equal(false);
+  });
+
+  it('refuses an ID that differs only in case from another account’s', async () => {
+    const { app, session } = await setUpDemoSession();
+    const otherAccountId = makeTestAccountId('b'.repeat(64));
+    const request = { ...makeAddNewFeedRequest(), id: 'News' };
+
+    storeFeed(otherAccountId, makeTestFeed({ id: 'news' }), app.storage);
+
+    const response = await addNewFeed('req', request, {}, session, app, makeMockRegenerateSession(session));
+
+    expect(response).to.deep.include({ kind: 'InputError', message: 'Feed ID is taken', field: 'id' });
   });
 });
 

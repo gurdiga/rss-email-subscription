@@ -3,9 +3,15 @@ import { getAccountIdList } from '../../domain/account-storage';
 import { defaultFeedPattern } from '../../domain/cron-pattern';
 import { AddNewFeedResponseData, Feed, FeedStatus } from '../../domain/feed';
 import { makeNewFeedHashingSalt } from '../../domain/feed-crypto';
-import { FeedId } from '../../domain/feed-id';
+import { FeedId, isReservedFeedId } from '../../domain/feed-id';
 import { makeFeed } from '../../domain/feed-making';
-import { addFeedSubscriber, feedExists, storeFeed } from '../../domain/feed-storage';
+import {
+  accountHasFeedIgnoringCase,
+  addFeedSubscriber,
+  feedExists,
+  FeedLocation,
+  storeFeed,
+} from '../../domain/feed-storage';
 import { AppStorage } from '../../domain/storage';
 import { makeAppError, makeInputError, makeNotAuthenticatedError, makeSuccess } from '../../shared/api-response';
 import { isEmpty, isNotEmpty } from '../../shared/array-utils';
@@ -29,6 +35,11 @@ export const addNewFeed: AppRequestHandler = async function addNewFeed(reqId, re
   if (isErr(feed)) {
     logError(si`Failed to ${makeFeed.name}`, feed);
     return makeInputError(feed.reason, feed.field);
+  }
+
+  if (isReservedFeedId(feed.id)) {
+    logWarning('Refused a reserved feed ID', { feedId: feed.id.value });
+    return makeInputError('Feed ID is taken', 'id');
   }
 
   const feedAccountId = getFeedAccountId(feed.id, app.storage, reqId);
@@ -100,7 +111,8 @@ function makeFeedFromAddNewFeedRequestData(data: unknown): Result<Feed> {
 export function getFeedAccountId(
   feedId: FeedId,
   storage: AppStorage,
-  reqId: string
+  reqId: string,
+  ignoredFeed?: FeedLocation
 ): Result<AccountId | AccountNotFound> {
   const { logWarning, logError } = makeCustomLoggers({ module: getFeedAccountId.name, feedId: feedId.value, reqId });
   const accountIdList = getAccountIdList(storage);
@@ -118,7 +130,7 @@ export function getFeedAccountId(
     });
   }
 
-  const feedExistsResult = feedExists(feedId, accountIds, storage);
+  const feedExistsResult = feedExists(feedId, accountIds, storage, accountHasFeedIgnoringCase, ignoredFeed);
 
   if (isErr(feedExistsResult)) {
     return feedExistsResult;
