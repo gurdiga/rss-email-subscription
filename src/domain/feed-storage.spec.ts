@@ -29,6 +29,7 @@ import {
   FeedExistsResult,
   FeedStoredData,
   FeedsByAccountId,
+  accountHasFeedIgnoringCase,
   applyEditFeedRequest,
   feedExists,
   findFeedAccountId,
@@ -279,6 +280,30 @@ describe(feedExists.name, () => {
       does: false,
       errs: [err],
     });
+  });
+});
+
+describe(accountHasFeedIgnoringCase.name, () => {
+  // Stubbed, because a real directory on macOS can’t hold both casings.
+  const storage = makeTestStorage({ hasItem: () => true, listSubdirectories: () => ['News'] });
+
+  it('matches in any case', () => {
+    expect(accountHasFeedIgnoringCase(accountId, makeTestFeedId('news'), storage)).to.equal(true);
+    expect(accountHasFeedIgnoringCase(accountId, makeTestFeedId('newsletter'), storage)).to.equal(false);
+  });
+
+  it('skips the ignored feed, so that a rename can change only the case', () => {
+    const isTaken = accountHasFeedIgnoringCase(accountId, makeTestFeedId('news'), storage, makeTestFeedId('News'));
+
+    expect(isTaken).to.equal(false);
+  });
+
+  it('reports a failed listing', () => {
+    const failing = makeTestStorage({ hasItem: () => true, listSubdirectories: () => makeErr('Nope') });
+
+    expect(accountHasFeedIgnoringCase(accountId, makeTestFeedId('news'), failing)).to.deep.equal(
+      makeErr('Failed to list feeds: Nope')
+    );
   });
 });
 

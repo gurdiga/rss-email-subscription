@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { makeErr } from '../shared/lang';
-import { makeFeedId, FeedId, maxFeedIdLength } from './feed-id';
+import { makeFeedId, FeedId, isReservedFeedId, maxFeedIdLength } from './feed-id';
+import { makeTestFeedId } from '../shared/test-utils';
 import { si } from '../shared/string-utils';
 
 describe(makeFeedId.name, () => {
@@ -29,5 +30,13 @@ describe(makeFeedId.name, () => {
     expect(makeFeedId('x'.repeat(maxFeedIdLength + 1))).to.deep.equal(
       makeErr('Feed ID needs to be max 64 characters', 'id')
     );
+  });
+});
+
+describe(isReservedFeedId.name, () => {
+  it('matches the whole ID, in any case', () => {
+    expect(isReservedFeedId(makeTestFeedId('hello'))).to.equal(true);
+    expect(isReservedFeedId(makeTestFeedId('Hello'))).to.equal(true);
+    expect(isReservedFeedId(makeTestFeedId('hello-world'))).to.equal(false);
   });
 });

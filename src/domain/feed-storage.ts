@@ -53,11 +53,17 @@ export interface FeedExistsResult {
   errs: Err[];
 }
 
+export interface FeedLocation {
+  accountId: AccountId;
+  feedId: FeedId;
+}
+
 export function feedExists(
   feedId: FeedId,
   accountIds: AccountId[],
   storage: AppStorage,
-  accountHasFeedFn = accountHasFeed
+  accountHasFeedFn = accountHasFeedIgnoringCase,
+  ignoredFeed?: FeedLocation
 ): Result<FeedExistsResult> {
   const result: FeedExistsResult = {
     does: false,
@@ -65,7 +71,8 @@ export function feedExists(
   };
 
   for (const accountId of accountIds) {
-    const accountHasFeedResult = accountHasFeedFn(accountId, feedId, storage);
+    const ignoredFeedId = ignoredFeed?.accountId.value === accountId.value ? ignoredFeed.feedId : undefined;
+    const accountHasFeedResult = accountHasFeedFn(accountId, feedId, storage, ignoredFeedId);
 
     if (isErr(accountHasFeedResult)) {
       result.errs.push(accountHasFeedResult);
@@ -78,6 +85,43 @@ export function feedExists(
   }
 
   return result;
+}
+
+// Ignores case, because mail does: News@ and news@ are one address to
+// most readers and mail servers. It lists the directory because prod’s
+// file system tells the two apart.
+export function accountHasFeedIgnoringCase(
+  accountId: AccountId,
+  feedId: FeedId,
+  storage: AppStorage,
+  ignoredFeedId?: FeedId
+): Result<boolean> {
+  const feedsRootStorageKey = getFeedsRootStorageKey(accountId);
+  const hasAnyFeeds = storage.hasItem(feedsRootStorageKey);
+
+  if (isErr(hasAnyFeeds) || hasAnyFeeds === false) {
+    return hasAnyFeeds;
+  }
+
+  const feedIdStrings = storage.listSubdirectories(feedsRootStorageKey);
+
+  if (isErr(feedIdStrings)) {
+    return makeErr(si`Failed to list feeds: ${feedIdStrings.reason}`);
+  }
+
+  const matches = feedIdStrings.filter(
+    (x) => x.toLowerCase() === feedId.value.toLowerCase() && x !== ignoredFeedId?.value
+  );
+
+  for (const match of matches) {
+    const hasFeedJson = storage.hasItem(getFeedJsonStorageKey(accountId, { kind: 'FeedId', value: match }));
+
+    if (isErr(hasFeedJson) || hasFeedJson) {
+      return hasFeedJson;
+    }
+  }
+
+  return false;
 }
 
 export function accountHasFeed(accountId: AccountId, feedId: FeedId, storage: AppStorage): Result<boolean> {
