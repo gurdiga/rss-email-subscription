@@ -1,6 +1,6 @@
 import { diffString } from 'json-diff';
 import { AccountId, isAccountId } from '../../domain/account';
-import { EditFeedRequest, EditFeedResponse, Feed, isReservedFeedName, makeEditFeedRequest } from '../../domain/feed';
+import { EditFeedRequest, EditFeedResponse, Feed, containsReservedWords, makeEditFeedRequest } from '../../domain/feed';
 import { isReservedFeedId } from '../../domain/feed-id';
 import { applyEditFeedRequest, isFeedNotFound, loadFeed } from '../../domain/feed-storage';
 import { makeAppError, makeInputError, makeNotAuthenticatedError, makeSuccess } from '../../shared/api-response';
@@ -95,7 +95,7 @@ export const editFeed: AppRequestHandler = async function editFeed(reqId, reqBod
 // A feed that already has such a name keeps it. When the stored feed
 // can’t be loaded, applyEditFeedRequest fails on it anyway.
 function feedNameIsNewlyReserved(editFeedRequest: EditFeedRequest, accountId: AccountId, app: App): boolean {
-  if (!isReservedFeedName(editFeedRequest.displayName)) {
+  if (!containsReservedWords(editFeedRequest.displayName)) {
     return false;
   }
 

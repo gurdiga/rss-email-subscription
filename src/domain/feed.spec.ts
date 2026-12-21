@@ -3,7 +3,7 @@ import { Err, makeErr } from '../shared/lang';
 import { si } from '../shared/string-utils';
 import { EmailAddress } from './email-address';
 import {
-  isReservedFeedName,
+  containsReservedWords,
   EditFeedRequest,
   EditFeedRequestData,
   FeedEmailBodySpec,
@@ -144,19 +144,19 @@ describe(makeEditFeedRequest.name, () => {
   });
 });
 
-describe(isReservedFeedName.name, () => {
+describe(containsReservedWords.name, () => {
   it('finds a keyword whatever the case, spacing and symbols', () => {
-    expect(isReservedFeedName('FeedSubscription')).to.equal(true);
-    expect(isReservedFeedName('The Feed Subscription Team')).to.equal(true);
-    expect(isReservedFeedName('feed-subscription.com support')).to.equal(true);
-    expect(isReservedFeedName('Fééd_Subscríption')).to.equal(true);
-    expect(isReservedFeedName('ＦｅｅｄＳｕｂｓｃｒｉｐｔｉｏｎ')).to.equal(true);
+    expect(containsReservedWords('FeedSubscription')).to.equal(true);
+    expect(containsReservedWords('The Feed Subscription Team')).to.equal(true);
+    expect(containsReservedWords('feed-subscription.com support')).to.equal(true);
+    expect(containsReservedWords('Fééd_Subscríption')).to.equal(true);
+    expect(containsReservedWords('ＦｅｅｄＳｕｂｓｃｒｉｐｔｉｏｎ')).to.equal(true);
   });
 
   it('leaves other names alone', () => {
-    expect(isReservedFeedName('Geeky stories')).to.equal(false);
-    expect(isReservedFeedName('Feed me, Seymour')).to.equal(false);
-    expect(isReservedFeedName('Subscription boxes')).to.equal(false);
+    expect(containsReservedWords('Geeky stories')).to.equal(false);
+    expect(containsReservedWords('Feed me, Seymour')).to.equal(false);
+    expect(containsReservedWords('Subscription boxes')).to.equal(false);
   });
 });
 
