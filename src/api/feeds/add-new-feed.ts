@@ -1,7 +1,7 @@
 import { AccountId, AccountNotFound, isAccountId, makeAccountNotFound } from '../../domain/account';
 import { getAccountIdList } from '../../domain/account-storage';
 import { defaultFeedPattern } from '../../domain/cron-pattern';
-import { AddNewFeedResponseData, Feed, FeedStatus, isReservedFeedName } from '../../domain/feed';
+import { AddNewFeedResponseData, Feed, FeedStatus, containsReservedWords } from '../../domain/feed';
 import { makeNewFeedHashingSalt } from '../../domain/feed-crypto';
 import { FeedId, isReservedFeedId } from '../../domain/feed-id';
 import { makeFeed } from '../../domain/feed-making';
@@ -42,7 +42,7 @@ export const addNewFeed: AppRequestHandler = async function addNewFeed(reqId, re
     return makeInputError('Feed ID is taken', 'id');
   }
 
-  if (isReservedFeedName(feed.displayName)) {
+  if (containsReservedWords(feed.displayName)) {
     logWarning('Refused a reserved feed name', { displayName: feed.displayName });
     return makeInputError(reservedFeedNameMessage, 'displayName');
   }

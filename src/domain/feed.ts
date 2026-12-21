@@ -424,7 +424,7 @@ export function makeFeedDisplayName(input: unknown, field = 'displayName'): Resu
 
 // NFKD turns lookalikes such as fullwidth letters into plain ones and
 // splits accents off, so that the filter below drops them.
-export function isReservedFeedName(displayName: string): boolean {
+export function containsReservedWords(displayName: string): boolean {
   const letters = displayName
     .normalize('NFKD')
     .toLowerCase()
