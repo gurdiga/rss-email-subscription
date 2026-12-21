@@ -153,16 +153,10 @@ function ensureSrcProtocol(image: Element, itemLink: URL): void {
   }
 }
 
-export function makeUnsubscribeUrl(
-  feedId: FeedId,
-  hashedEmail: HashedEmail,
-  displayName: string,
-  domainName: string
-): URL {
+export function makeUnsubscribeUrl(feedId: FeedId, hashedEmail: HashedEmail, domainName: string): URL {
   const url = new URL(si`https://${domainName}/unsubscribe.html`);
 
   url.searchParams.set('id', si`${feedId.value}-${hashedEmail.saltedHash}`);
-  url.searchParams.set('displayName', displayName || feedId.value);
   url.searchParams.set('email', hashedEmail.emailAddress.value);
 
   return url;

@@ -106,7 +106,7 @@ export const showSampleEmail: AppRequestHandler = async function showSampleEmail
   const feedEmailAddress = makeEmailAddressFromFeedId(feedId, env.DOMAIN_NAME);
   const sender = makeFullEmailAddress(feed.displayName, feedEmailAddress);
   const recipient = makeRecipientForSampleEmail(account.email);
-  const unsubscribeUrl = makeUnsubscribeUrl(feed.id, recipient, feed.displayName, env.DOMAIN_NAME);
+  const unsubscribeUrl = makeUnsubscribeUrl(feed.id, recipient, env.DOMAIN_NAME);
 
   const result = await sendSampleEmail(
     env,
@@ -217,7 +217,7 @@ export const showSampleEmailPublic: AppRequestHandler = async function showSampl
 async function sendFixedSampleEmail(recipient: HashedEmail, env: AppEnv) {
   const feedEmailAddress = makeEmailAddressFromFeedId(makeSampleFeedId(), env.DOMAIN_NAME);
   const sender = makeFullEmailAddress(publicSampleSenderName, feedEmailAddress);
-  const unsubscribeUrl = makeUnsubscribeUrl(makeSampleFeedId(), recipient, publicSampleSenderName, env.DOMAIN_NAME);
+  const unsubscribeUrl = makeUnsubscribeUrl(makeSampleFeedId(), recipient, env.DOMAIN_NAME);
   const placeholderPost = makePublicSamplePost(env.DOMAIN_NAME);
   const result = await sendSampleEmail(env, recipient, sender, placeholderPost, unsubscribeUrl, makeItemTitle());
 

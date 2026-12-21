@@ -88,15 +88,13 @@ describe('subscription', () => {
     it('returns the email confirmation URL', () => {
       const hashedEmail = makeHashedEmail(emailAddress, emailHashFn);
       const feedId = makeTestFeedId();
-      const feedDisplayName = 'Just Add Light and Stir';
 
-      const result = makeEmailConfirmationUrl(hashedEmail, feedId, feedDisplayName, domainName).toString();
+      const result = makeEmailConfirmationUrl(hashedEmail, feedId, domainName).toString();
       const id = si`${feedId.value}-${hashedEmail.saltedHash}`;
 
       expect(result).to.equal(
         si`https://${domainName}/subscription-confirmation.html` +
           si`?id=${encodeSearchParamValue(id)}` +
-          si`&displayName=${encodeSearchParamValue(feedDisplayName)}` +
           si`&email=${encodeSearchParamValue(emailAddress.value)}`
       );
     });

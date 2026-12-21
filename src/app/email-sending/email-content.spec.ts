@@ -181,8 +181,6 @@ describe(preprocessContent.name, () => {
 });
 
 describe(makeUnsubscribeUrl.name, () => {
-  const displayName = 'Just Add Light and Stir';
-
   const hashedEmail: HashedEmail = {
     kind: 'HashedEmail',
     emailAddress: makeTestEmailAddress('test@test.com'),
@@ -191,25 +189,12 @@ describe(makeUnsubscribeUrl.name, () => {
   };
 
   it('returns a link containing the feed unique ID and the email salted hash', () => {
-    const result = makeUnsubscribeUrl(feedId, hashedEmail, displayName, domainName);
+    const result = makeUnsubscribeUrl(feedId, hashedEmail, domainName);
     const id = si`${feedId.value}-${hashedEmail.saltedHash}`;
 
     expect(result.toString()).to.equal(
       si`https://test.feedsubscription.com/unsubscribe.html` +
         si`?id=${encodeSearchParamValue(id)}` +
-        si`&displayName=${encodeSearchParamValue(displayName)}` +
-        si`&email=${encodeSearchParamValue(hashedEmail.emailAddress.value)}`
-    );
-  });
-
-  it('uses feedId when displayName is empty', () => {
-    const result = makeUnsubscribeUrl(feedId, hashedEmail, '', domainName);
-    const id = si`${feedId.value}-${hashedEmail.saltedHash}`;
-
-    expect(result.toString()).to.equal(
-      si`https://test.feedsubscription.com/unsubscribe.html` +
-        si`?id=${encodeSearchParamValue(id)}` +
-        si`&displayName=${feedId.value}` +
         si`&email=${encodeSearchParamValue(hashedEmail.emailAddress.value)}`
     );
   });
