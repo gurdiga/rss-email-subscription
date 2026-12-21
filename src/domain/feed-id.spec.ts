@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import { makeErr } from '../shared/lang';
 import { makeFeedId, FeedId, isReservedFeedId, maxFeedIdLength } from './feed-id';
 import { makeTestFeedId } from '../shared/test-utils';
+import { reservedFeedIds } from './reserved-feed-ids';
 import { si } from '../shared/string-utils';
 
 describe(makeFeedId.name, () => {
@@ -38,5 +39,16 @@ describe(isReservedFeedId.name, () => {
     expect(isReservedFeedId(makeTestFeedId('hello'))).to.equal(true);
     expect(isReservedFeedId(makeTestFeedId('Hello'))).to.equal(true);
     expect(isReservedFeedId(makeTestFeedId('hello-world'))).to.equal(false);
+  });
+
+  it('ignores separators', () => {
+    expect(isReservedFeedId(makeTestFeedId('no-reply'))).to.equal(true);
+    expect(isReservedFeedId(makeTestFeedId('Post_Master'))).to.equal(true);
+  });
+
+  it('can match every ID on the list', () => {
+    const unmatchable = [...reservedFeedIds].filter((id) => !isReservedFeedId(makeTestFeedId(id)));
+
+    expect(unmatchable).to.deep.equal([]);
   });
 });
