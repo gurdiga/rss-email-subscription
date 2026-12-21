@@ -84,6 +84,16 @@ describe(loadFeed.name, () => {
     expect(result).to.deep.include(expectedResult, si`result: ${JSON.stringify(result)}`);
   });
 
+  it('loads a feed whose name has reserved words', () => {
+    const storage = makeTestStorage({
+      hasItem: () => true,
+      loadItem: () => ({ ...data, displayName: 'FeedSubscription' }),
+    });
+    const result = loadFeed(accountId, feedId, storage);
+
+    expect(result).to.deep.include({ kind: 'Feed', displayName: 'FeedSubscription' });
+  });
+
   it('returns an FeedNotFound when value not found', () => {
     const storage = makeTestStorage({ loadItem: () => undefined, hasItem: () => false });
     const result = loadFeed(accountId, feedId, storage);

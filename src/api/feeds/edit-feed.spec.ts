@@ -79,13 +79,14 @@ describe(editFeed.name, () => {
     expect(loadDisplayName(app, accountId, 'my-feed')).to.equal('Test Feed Name');
   });
 
-  it('still edits a feed that already has a reserved name', async () => {
+  it('refuses a reserved name even when the feed already has it', async () => {
     const { app, session, accountId } = setUpSession();
     storeFeed(accountId, makeTestFeed({ id: 'my-feed', displayName: 'FeedSubscription' }), app.storage);
 
     const response = await edit(app, session, { initialId: 'my-feed', id: 'my-feed', displayName: 'FeedSubscription' });
 
-    expect(response.kind).to.equal('Success', JSON.stringify(response));
+    expect(response).to.deep.include({ kind: 'InputError', field: 'displayName' });
+    expect(loadDisplayName(app, accountId, 'my-feed')).to.equal('FeedSubscription');
   });
 
   const otherAccountId = makeTestAccountId('b'.repeat(64));

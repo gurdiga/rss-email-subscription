@@ -1,7 +1,7 @@
 import { AccountId, AccountNotFound, isAccountId, makeAccountNotFound } from '../../domain/account';
 import { getAccountIdList } from '../../domain/account-storage';
 import { defaultFeedPattern } from '../../domain/cron-pattern';
-import { AddNewFeedResponseData, Feed, FeedStatus, containsReservedWords } from '../../domain/feed';
+import { AddNewFeedResponseData, Feed, FeedStatus, makeFeedDisplayName } from '../../domain/feed';
 import { makeNewFeedHashingSalt } from '../../domain/feed-crypto';
 import { FeedId, isReservedFeedId } from '../../domain/feed-id';
 import { makeFeed } from '../../domain/feed-making';
@@ -40,11 +40,6 @@ export const addNewFeed: AppRequestHandler = async function addNewFeed(reqId, re
   if (isReservedFeedId(feed.id)) {
     logWarning('Refused a reserved feed ID', { feedId: feed.id.value });
     return makeInputError('Feed ID is taken', 'id');
-  }
-
-  if (containsReservedWords(feed.displayName)) {
-    logWarning('Refused a reserved feed name', { displayName: feed.displayName });
-    return makeInputError(reservedFeedNameMessage, 'displayName');
   }
 
   const feedAccountId = getFeedAccountId(feed.id, app.storage, reqId);
@@ -101,8 +96,6 @@ export const addNewFeed: AppRequestHandler = async function addNewFeed(reqId, re
   return makeSuccess('New feed added. 👍', logData, responseData);
 };
 
-export const reservedFeedNameMessage = 'This feed name is reserved';
-
 function makeFeedFromAddNewFeedRequestData(data: unknown): Result<Feed> {
   if (!isObject(data)) {
     return makeTypeMismatchErr(data, 'object');
@@ -112,7 +105,19 @@ function makeFeedFromAddNewFeedRequestData(data: unknown): Result<Feed> {
   const cronPattern = defaultFeedPattern.value;
   const status = FeedStatus.AwaitingReview;
 
-  return makeFeed({ ...data, cronPattern, hashingSalt, status });
+  const feed = makeFeed({ ...data, cronPattern, hashingSalt, status });
+
+  if (isErr(feed)) {
+    return feed;
+  }
+
+  const displayName = makeFeedDisplayName(feed.displayName);
+
+  if (isErr(displayName)) {
+    return displayName;
+  }
+
+  return feed;
 }
 
 export function getFeedAccountId(

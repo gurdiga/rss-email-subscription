@@ -396,7 +396,24 @@ export function makeFeedUrl(input: unknown, field = 'url'): Result<URL> {
 const minFeedNameLength = 4;
 export const maxFeedNameLength = 50;
 
+// For names from requests. The check isn’t in makeStoredFeedDisplayName
+// because a keyword added later must not stop a stored feed from
+// loading.
 export function makeFeedDisplayName(input: unknown, field = 'displayName'): Result<string> {
+  const displayName = makeStoredFeedDisplayName(input, field);
+
+  if (isErr(displayName)) {
+    return displayName;
+  }
+
+  if (containsReservedWords(displayName)) {
+    return makeErr('This feed name is reserved', field);
+  }
+
+  return displayName;
+}
+
+export function makeStoredFeedDisplayName(input: unknown, field = 'displayName'): Result<string> {
   if (!input) {
     return makeErr('Feed name is missing', field);
   }
