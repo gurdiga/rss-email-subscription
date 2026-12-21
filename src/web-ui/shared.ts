@@ -1,5 +1,7 @@
 import { demoCookieName, navbarCookieName } from '../api/app-cookie';
 import { ApiPath, getFullApiPath } from '../domain/api-path';
+import { LoadFeedDisplayNameResponseData } from '../domain/feed';
+import { FeedId } from '../domain/feed-id';
 import { PagePath, privatePaths } from '../domain/page-path';
 import {
   ApiResponse,
@@ -9,7 +11,7 @@ import {
   isAppError,
   isInputError,
 } from '../shared/api-response';
-import { Err, Result, isErr, makeErr } from '../shared/lang';
+import { Err, Result, asyncAttempt, isErr, makeErr } from '../shared/lang';
 import { si } from '../shared/string-utils';
 import { createElement, insertAdjacentElement, querySelector } from './dom-isolation';
 
@@ -431,4 +433,34 @@ export function toggleAttribute(element: Element, attrName: string, force?: bool
   } else {
     element.removeAttribute(attrName);
   }
+}
+
+// The name comes from the server rather than from the link, because
+// anyone can craft a link that would show any name on our domain. When
+// it can’t be loaded, as for the sample email, its line is hidden.
+export async function fillFeedNameLabel(label: HTMLElement, feedId: FeedId): Promise<void> {
+  const response = await loadFeedDisplayName(feedId.value);
+
+  if (isErr(response)) {
+    hideElement(label.parentElement || label);
+    return;
+  }
+
+  label.textContent = response.displayName;
+}
+
+export async function loadFeedDisplayName<T = LoadFeedDisplayNameResponseData>(feedId: string): Promise<Result<T>> {
+  const path = ApiPath.loadFeedDisplayName;
+  const response = await asyncAttempt(() => sendApiRequest<T>(path, HttpMethod.GET, { feedId }));
+
+  if (isErr(response)) {
+    reportAppError(si`Failed to GET ${path}: ${response.reason}`);
+    return makeErr(si`Failed to GET ${path}`);
+  }
+
+  if (isAppError(response) || isInputError(response)) {
+    return makeErr(response.message);
+  }
+
+  return response.responseData!; // TODO: Avoid banging
 }

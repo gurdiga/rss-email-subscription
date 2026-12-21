@@ -1,8 +1,6 @@
 import { ApiPath } from '../domain/api-path';
-import { LoadFeedDisplayNameResponseData } from '../domain/feed';
 import { isAppError, isInputError, isSuccess } from '../shared/api-response';
-import { Result, asyncAttempt, exhaustivenessCheck, isErr, makeErr } from '../shared/lang';
-import { si } from '../shared/string-utils';
+import { asyncAttempt, exhaustivenessCheck, isErr } from '../shared/lang';
 import {
   ApiResponseUiElements,
   HttpMethod,
@@ -14,8 +12,8 @@ import {
   displayInitError,
   displayValidationError,
   hideElement,
+  loadFeedDisplayName,
   onSubmit,
-  reportAppError,
   requireQueryParams,
   requireUiElements,
   sendApiRequest,
@@ -70,22 +68,6 @@ async function main() {
   uiElements.emailField.focus();
 
   initForm(uiElements, queryParams.feedId);
-}
-
-async function loadFeedDisplayName<T = LoadFeedDisplayNameResponseData>(feedId: string): Promise<Result<T>> {
-  const path = ApiPath.loadFeedDisplayName;
-  const response = await asyncAttempt(() => sendApiRequest<T>(path, HttpMethod.GET, { feedId }));
-
-  if (isErr(response)) {
-    reportAppError(si`Failed to GET ${path}: ${response.reason}`);
-    return makeErr(si`Failed to GET ${path}`);
-  }
-
-  if (isAppError(response) || isInputError(response)) {
-    return makeErr(response.message);
-  }
-
-  return response.responseData!; // TODO: Avoid banging
 }
 
 function initForm(uiElements: RequiredUiElements, feedId: string): void {
