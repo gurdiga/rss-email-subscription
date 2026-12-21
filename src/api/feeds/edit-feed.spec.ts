@@ -65,6 +65,29 @@ describe(editFeed.name, () => {
     expect(loadDisplayName(app, accountId, 'News')).to.equal('New Name');
   });
 
+  it('refuses renaming a feed to a reserved name', async () => {
+    const { app, session, accountId } = setUpSession();
+    storeFeed(accountId, makeTestFeed({ id: 'my-feed' }), app.storage);
+
+    const response = await edit(app, session, { initialId: 'my-feed', id: 'my-feed', displayName: 'FeedSubscription' });
+
+    expect(response).to.deep.include({
+      kind: 'InputError',
+      message: 'This feed name is reserved',
+      field: 'displayName',
+    });
+    expect(loadDisplayName(app, accountId, 'my-feed')).to.equal('Test Feed Name');
+  });
+
+  it('still edits a feed that already has a reserved name', async () => {
+    const { app, session, accountId } = setUpSession();
+    storeFeed(accountId, makeTestFeed({ id: 'my-feed', displayName: 'FeedSubscription' }), app.storage);
+
+    const response = await edit(app, session, { initialId: 'my-feed', id: 'my-feed', displayName: 'FeedSubscription' });
+
+    expect(response.kind).to.equal('Success', JSON.stringify(response));
+  });
+
   const otherAccountId = makeTestAccountId('b'.repeat(64));
 
   function setUpSession() {
@@ -79,7 +102,11 @@ describe(editFeed.name, () => {
     return { app, session, accountId };
   }
 
-  function edit(app: App, session: any, ids: Pick<EditFeedRequestData, 'id' | 'initialId'>) {
+  function edit(
+    app: App,
+    session: any,
+    fields: Pick<EditFeedRequestData, 'id' | 'initialId'> & Partial<EditFeedRequestData>
+  ) {
     const request: EditFeedRequestData = {
       displayName: 'New Name',
       url: 'https://test.com/rss.xml',
@@ -87,7 +114,7 @@ describe(editFeed.name, () => {
       emailBodySpec: 'full-item-text',
       emailSubjectSpec: 'item-title',
       notifyOnSubscribe: 'false',
-      ...ids,
+      ...fields,
     };
 
     return editFeed('req', request, {}, session, app, makeMockRegenerateSession(session));

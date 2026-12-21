@@ -17,6 +17,7 @@ import { UnixCronPattern } from './cron-pattern';
 import { EmailAddress, HashedEmail } from './email-address';
 import { makeEmailAddress } from './email-address-making';
 import { FeedId, makeFeedId } from './feed-id';
+import { reservedFeedNameKeywords } from './reserved-feed-name-keywords';
 
 export interface Feed {
   kind: 'Feed';
@@ -419,6 +420,17 @@ export function makeFeedDisplayName(input: unknown, field = 'displayName'): Resu
   }
 
   return trimmedInput;
+}
+
+// NFKD turns lookalikes such as fullwidth letters into plain ones and
+// splits accents off, so that the filter below drops them.
+export function isReservedFeedName(displayName: string): boolean {
+  const letters = displayName
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
+  return reservedFeedNameKeywords.some((keyword) => letters.includes(keyword));
 }
 
 type UiEmailList = string[];

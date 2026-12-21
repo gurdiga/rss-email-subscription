@@ -93,6 +93,20 @@ describe(addNewFeed.name, () => {
 
     expect(response).to.deep.include({ kind: 'InputError', message: 'Feed ID is taken', field: 'id' });
   });
+
+  it('refuses a reserved feed name', async () => {
+    const { app, session, accountId } = await setUpDemoSession();
+    const request = { ...makeAddNewFeedRequest(), displayName: 'Feed-Subscription Support' };
+
+    const response = await addNewFeed('req', request, {}, session, app, makeMockRegenerateSession(session));
+
+    expect(response).to.deep.include({
+      kind: 'InputError',
+      message: 'This feed name is reserved',
+      field: 'displayName',
+    });
+    expect(accountHasFeed(accountId, feedId, app.storage)).to.equal(false);
+  });
 });
 
 function makeAddNewFeedRequest(): AddNewFeedRequestData {

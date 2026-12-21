@@ -3,6 +3,7 @@ import { Err, makeErr } from '../shared/lang';
 import { si } from '../shared/string-utils';
 import { EmailAddress } from './email-address';
 import {
+  isReservedFeedName,
   EditFeedRequest,
   EditFeedRequestData,
   FeedEmailBodySpec,
@@ -140,6 +141,22 @@ describe(makeEditFeedRequest.name, () => {
     for (const [input, err, fieldName] of expectedErrForInput) {
       expect(makeEditFeedRequest(input)).to.deep.equal(err, si`invalid ${fieldName}`);
     }
+  });
+});
+
+describe(isReservedFeedName.name, () => {
+  it('finds a keyword whatever the case, spacing and symbols', () => {
+    expect(isReservedFeedName('FeedSubscription')).to.equal(true);
+    expect(isReservedFeedName('The Feed Subscription Team')).to.equal(true);
+    expect(isReservedFeedName('feed-subscription.com support')).to.equal(true);
+    expect(isReservedFeedName('Fééd_Subscríption')).to.equal(true);
+    expect(isReservedFeedName('ＦｅｅｄＳｕｂｓｃｒｉｐｔｉｏｎ')).to.equal(true);
+  });
+
+  it('leaves other names alone', () => {
+    expect(isReservedFeedName('Geeky stories')).to.equal(false);
+    expect(isReservedFeedName('Feed me, Seymour')).to.equal(false);
+    expect(isReservedFeedName('Subscription boxes')).to.equal(false);
   });
 });
 
