@@ -410,7 +410,7 @@ export function makeStoredEmailMessageData(
   fromAddress: EmailAddress,
   domainName: string
 ): StoredEmailMessageData {
-  const unsubscribeUrl = makeUnsubscribeUrl(feed.id, to, feed.displayName, domainName);
+  const unsubscribeUrl = makeUnsubscribeUrl(feed.id, to, domainName);
   const emailContent = makeEmailContent(itemContent, unsubscribeUrl, fromAddress);
 
   const message: StoredEmailMessageData = {

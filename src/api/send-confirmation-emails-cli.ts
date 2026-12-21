@@ -91,7 +91,7 @@ async function main(): Promise<void> {
 
   for (const storedEmail of unconfirmedEmails) {
     const hashedEmail = makeHashedEmail(storedEmail.emailAddress, emailHashFn);
-    const confirmationLink = makeEmailConfirmationUrl(hashedEmail, feedId, feed.displayName, env.DOMAIN_NAME);
+    const confirmationLink = makeEmailConfirmationUrl(hashedEmail, feedId, env.DOMAIN_NAME);
     const emailContent = makeSubscriptionConfirmationEmailContent(feed.displayName, confirmationLink, fromAddress);
     const result = await sendEmail(from, storedEmail.emailAddress, feed.replyTo, emailContent, env);
 

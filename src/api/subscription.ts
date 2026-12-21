@@ -81,7 +81,7 @@ export const subscription: AppRequestHandler = async function subscription(
 
   const from = makeFullEmailAddress(displayName, fromAddress);
   const hashedEmail = makeHashedEmail(emailAddress, emailHashFn);
-  const confirmationLink = makeEmailConfirmationUrl(hashedEmail, feedId, displayName, env.DOMAIN_NAME);
+  const confirmationLink = makeEmailConfirmationUrl(hashedEmail, feedId, env.DOMAIN_NAME);
   const emailContent = makeSubscriptionConfirmationEmailContent(displayName, confirmationLink, fromAddress);
   const sendingResult = await sendEmail(from, emailAddress, replyTo, emailContent, env);
 
@@ -224,15 +224,9 @@ function makeUrlFromConfirmationLinkUrlParams(params: ConfirmationLinkUrlParams,
   return url;
 }
 
-export function makeEmailConfirmationUrl(
-  hashedEmail: HashedEmail,
-  feedId: FeedId,
-  feedDisplayName: string,
-  domainName: string
-): URL {
+export function makeEmailConfirmationUrl(hashedEmail: HashedEmail, feedId: FeedId, domainName: string): URL {
   const params: ConfirmationLinkUrlParams = {
     id: si`${feedId.value}-${hashedEmail.saltedHash}`,
-    displayName: feedDisplayName || feedId.value,
     email: hashedEmail.emailAddress.value,
   };
 

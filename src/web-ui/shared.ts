@@ -17,7 +17,6 @@ import { createElement, insertAdjacentElement, querySelector } from './dom-isola
 
 export interface ConfirmationLinkUrlParams {
   id: string;
-  displayName: string;
   email: string;
 }
 
