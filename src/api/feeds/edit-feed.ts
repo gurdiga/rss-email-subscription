@@ -1,15 +1,16 @@
 import { diffString } from 'json-diff';
-import { isAccountId } from '../../domain/account';
-import { EditFeedResponse, Feed, makeEditFeedRequest } from '../../domain/feed';
+import { AccountId, isAccountId } from '../../domain/account';
+import { EditFeedRequest, EditFeedResponse, Feed, isReservedFeedName, makeEditFeedRequest } from '../../domain/feed';
 import { isReservedFeedId } from '../../domain/feed-id';
-import { applyEditFeedRequest } from '../../domain/feed-storage';
+import { applyEditFeedRequest, isFeedNotFound, loadFeed } from '../../domain/feed-storage';
 import { makeAppError, makeInputError, makeNotAuthenticatedError, makeSuccess } from '../../shared/api-response';
 import { isErr } from '../../shared/lang';
 import { makeCustomLoggers } from '../../shared/logging';
 import { si } from '../../shared/string-utils';
 import { AppRequestHandler } from '../app-request-handler';
+import { App } from '../init-app';
 import { checkSession, isAuthenticatedSession } from '../session';
-import { getFeedAccountId } from './add-new-feed';
+import { getFeedAccountId, reservedFeedNameMessage } from './add-new-feed';
 
 export const editFeed: AppRequestHandler = async function editFeed(reqId, reqBody, _reqParams, reqSession, app) {
   const { logInfo, logWarning, logError } = makeCustomLoggers({ module: editFeed.name, reqId });
@@ -39,6 +40,11 @@ export const editFeed: AppRequestHandler = async function editFeed(reqId, reqBod
       initialId: editFeedRequest.initialId.value,
     });
     return makeInputError('Feed ID is taken', 'id');
+  }
+
+  if (feedNameIsNewlyReserved(editFeedRequest, accountId, app)) {
+    logWarning('Refused a reserved feed name', { displayName: editFeedRequest.displayName });
+    return makeInputError(reservedFeedNameMessage, 'displayName');
   }
 
   // The check ignores case, so without this, changing only the case of
@@ -85,6 +91,18 @@ export const editFeed: AppRequestHandler = async function editFeed(reqId, reqBod
 
   return makeSuccess('Feed updated. 👍', logData, responseData);
 };
+
+// A feed that already has such a name keeps it. When the stored feed
+// can’t be loaded, applyEditFeedRequest fails on it anyway.
+function feedNameIsNewlyReserved(editFeedRequest: EditFeedRequest, accountId: AccountId, app: App): boolean {
+  if (!isReservedFeedName(editFeedRequest.displayName)) {
+    return false;
+  }
+
+  const storedFeed = loadFeed(accountId, editFeedRequest.initialId, app.storage);
+
+  return !isErr(storedFeed) && !isFeedNotFound(storedFeed) && storedFeed.displayName !== editFeedRequest.displayName;
+}
 
 export function diffFeed(f1: Feed, f2: Feed) {
   const f1d = diffable(f1);
