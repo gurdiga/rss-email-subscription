@@ -4,6 +4,7 @@ import { si } from '../shared/string-utils';
 import { EmailAddress } from './email-address';
 import {
   containsReservedWords,
+  makeFeedDisplayName,
   EditFeedRequest,
   EditFeedRequestData,
   FeedEmailBodySpec,
@@ -141,6 +142,14 @@ describe(makeEditFeedRequest.name, () => {
     for (const [input, err, fieldName] of expectedErrForInput) {
       expect(makeEditFeedRequest(input)).to.deep.equal(err, si`invalid ${fieldName}`);
     }
+  });
+});
+
+describe(makeFeedDisplayName.name, () => {
+  it('refuses a name with reserved words', () => {
+    expect(makeFeedDisplayName('FeedSubscription Support')).to.deep.equal(
+      makeErr('This feed name is reserved', 'displayName')
+    );
   });
 });
 
