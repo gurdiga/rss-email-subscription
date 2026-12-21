@@ -52,7 +52,7 @@ export function makeFeedId(input: any, field = 'id'): Result<FeedId> {
 }
 
 export function isReservedFeedId(feedId: FeedId): boolean {
-  return reservedFeedIds.has(feedId.value.toLowerCase());
+  return reservedFeedIds.has(feedId.value.toLowerCase().replace(/[-_]/g, ''));
 }
 
 export function makeSampleFeedId(): FeedId {
