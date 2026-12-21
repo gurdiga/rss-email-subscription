@@ -1,5 +1,5 @@
 import { ApiPath } from '../domain/api-path';
-import { SubscriptionConfirmationRequestData } from '../domain/subscription-id';
+import { SubscriptionConfirmationRequestData, makeSubscriptionId } from '../domain/subscription-id';
 import { isSuccess } from '../shared/api-response';
 import { asyncAttempt, isErr } from '../shared/lang';
 import {
@@ -8,6 +8,7 @@ import {
   displayApiResponse,
   displayCommunicationError,
   displayInitError,
+  fillFeedNameLabel,
   fillUiElements,
   hideElement,
   HttpMethod,
@@ -19,17 +20,23 @@ import {
   unhideElement,
 } from './shared';
 
-function main() {
+async function main() {
   const loadingMessage = document.querySelector('#loading-message');
   if (loadingMessage) hideElement(loadingMessage);
 
   const queryParams = requireQueryParams<RequiredParams>({
     id: 'id',
-    displayName: 'displayName',
     email: 'email',
   });
 
   if (isErr(queryParams)) {
+    displayInitError('Invalid subscription confirmation link');
+    return;
+  }
+
+  const subscriptionId = makeSubscriptionId(queryParams.id);
+
+  if (isErr(subscriptionId)) {
     displayInitError('Invalid subscription confirmation link');
     return;
   }
@@ -50,11 +57,6 @@ function main() {
 
   const fillUiSpec: UiElementFillSpec[] = [
     {
-      element: uiElements.feedNameLabel,
-      propName: 'textContent',
-      value: queryParams.displayName,
-    },
-    {
       element: uiElements.emailLabel,
       propName: 'textContent',
       value: queryParams.email,
@@ -67,6 +69,7 @@ function main() {
     return;
   }
 
+  await fillFeedNameLabel(uiElements.feedNameLabel, subscriptionId.feedId);
   unhideElement(uiElements.inputUiContainer);
   unhideElement(uiElements.formUiContainer);
 
@@ -93,7 +96,6 @@ main();
 
 interface RequiredParams {
   id: string;
-  displayName: string;
   email: string;
 }
 
