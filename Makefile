@@ -1316,6 +1316,10 @@ bot-list.txt: .tmp/logs/feedsubscription/website.log*
 	) - |
 	sort --unique --ignore-case > $@
 
+# A DigitalOcean firewall filters traffic before ufw, so a new public
+# port has to be opened there too. Its rules are managed by a script
+# outside this repo, which overwrites manual changes.
+#
 # cron @reboot
 ufw-config:
 	# This is necessary for the app and api containers to be able to
