@@ -8,6 +8,7 @@ Inbound mail for these domains goes to smtp-in on port 25 (its `relay_domains` a
 
 - Port 587 on the host, STARTTLS required, SASL PLAIN/LOGIN only after TLS. No port-25 listener.
 - Only authenticated clients may relay.
+- Recipient domains without DNS are refused at RCPT TO (`reject_unknown_recipient_domain`), so Gmail reports the typo itself instead of postilion bouncing it later as `MAILER-DAEMON@feedsubscription.com`.
 - One login per domain, from `etc/postfix/sender_logins` (e.g. `vlad@gazde.md`), which also limits which MAIL FROM addresses each login may use (`reject_sender_login_mismatch`). Its password is in `POSTILION_SASL_PASSWORD_<DOMAIN>`: uppercased, dots and dashes become underscores.
 - OpenDKIM signs with selector `mail`, one key per domain in `etc/opendkim/KeyTable`. It logs only via syslog, so the entrypoint runs GNU inetutils `syslogd` writing to stdout (`etc/syslog.conf`): each message logs `DKIM-Signature field added (s=mail, d=…)`, or why it went out unsigned, e.g. `no signing table match for '…'`.
 
