@@ -63,5 +63,11 @@ RUN apk update --no-cache \
     "openssl=${OPENSSL_VERSION}" \
     "busybox=${BUSYBOX_VERSION}"
 
+# Nothing in this stage needs npm, npx, yarn or corepack.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /opt/yarn-v* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 COPY --from=build /code/dist ./dist
 COPY --from=build /code/node_modules ./node_modules
