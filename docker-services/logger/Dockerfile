@@ -16,7 +16,7 @@ RUN apk update --no-cache && apk upgrade --no-cache
 # trims attack surface. website:latest can reach zero here because nginx needs
 # no libcurl.
 RUN apk add --no-cache \
-  busybox=1.37.0-r31 \
+  busybox=1.37.0-r34 \
   openssl=3.5.10-r0 \
   c-ares=1.34.9-r0 \
   tini=0.19.0-r3 \
