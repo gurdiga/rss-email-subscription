@@ -24,6 +24,12 @@ Counts are from the scan before the fixes.
 | logger | busybox pin 1.37.0-r34, since r31 had left Alpine 3.23 and the build failed (09fc8a6f) | busybox 1.37.0-r34, openssl 3.5.10-r0 |
 | smtp-in | Rebuilt | passwd and login 1:4.13.1+dfsg1-0+deb12u1 |
 
+## Follow-up: npm removed from app
+
+`d6128100` deletes npm, corepack and Yarn from app's run stage; nothing there runs a package manager. Scout does not count files deleted in a later layer, so a rescan of app on prod went from 1C 38H to 0C 2H, leaving only `domutils`. Image size is unchanged because the files remain in the base layer.
+
+A local scan, with Scout v1.28.0, also flagged `parse5` 7.3.0 (1H, CVE-2026-133245, fixed in 8.1.1), a direct dependency also used by `cheerio`. Prod's Scout v1.24.0 did not list it. Like `domutils`, its fix is a major version.
+
 ## Deferred, by decision
 
 - app: `domutils` 3.2.2 (2H, CVE-2026-145165, CVE-2026-145164), a real dependency through `cheerio`, which parses feed HTML. The fix is `domutils` 4.1.0, but `cheerio` 1.2.0, the newest, still requires `^3.2.2`. Left until `cheerio` moves.
