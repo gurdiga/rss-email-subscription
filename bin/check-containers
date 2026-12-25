@@ -22,12 +22,20 @@
 # that can fail either alerts or fails towards alerting.
 set -uo pipefail
 
-project=res
-
 # Resolved from the script rather than the cwd, so that a hand-run from
 # anywhere reads the state cron does, and Compose reads the same
 # docker-compose.yml and .env.
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+
+# Every Compose project on the droplet, with the directory that holds
+# its docker-compose.yml. Listed rather than taken from `docker compose
+# ls`, which forgets a project once its containers are deleted.
+projects=(res gazde)
+declare -A project_dir=(
+  [res]="$repo_root"
+  [gazde]="$repo_root/../gazde.md"
+)
+declare -A project_title=([res]=RES [gazde]=Gazde.md)
 
 # Injection seams: tests point these at stubs rather than needing a real
 # stack or mailing anything.
@@ -111,14 +119,14 @@ main() {
     # fine.
     body=$(
       printf '%s\n\n' "$status"
-      run "$docker" compose --project-name "$project" ps --all --format "$ps_table" 2>&1
+      ps_tables
     )
   else
     subject="containers recovered"
     [ -n "$force" ] && subject="boot check: all containers running"
 
     # A substitution for the same reason as above.
-    body=$(run "$docker" compose --project-name "$project" ps --all --format "$ps_table" 2>&1)
+    body=$(ps_tables)
   fi
 
   if [ "$last" = "$undelivered" ]; then
@@ -170,13 +178,22 @@ fail() {
 # the mail body and the key that decides whether this has been said
 # already.
 current_status() {
+  local project
+  for project in "${projects[@]}"; do
+    # Prefixed, because a bare “web” or “api-prod” does not say whose.
+    project_status "$project" | sed "s|^|${project_title[$project]}: |"
+  done
+}
+
+project_status() {
+  local project=$1
   local expected running status
 
   # Compose's stderr is kept out of expected: a warning emitted while
   # succeeding — obsolete key, unset variable, deprecated attribute —
   # would sort in among the service names and read as a missing
   # container. It goes to a file, read only on failure.
-  if ! expected=$(run "$docker" compose --project-name "$project" config --services 2>"$config_err" | sort); then
+  if ! expected=$(compose "$project" config --services 2>"$config_err" | sort); then
     printf 'cannot list expected services:\n%s\n' "$(cat "$config_err")"
     return
   fi
@@ -190,7 +207,7 @@ current_status() {
   # list on stdout, and a partial list reads as a partial outage. Empty
   # makes every service missing, which is the right answer when dockerd
   # is what died.
-  if ! running=$(run "$docker" compose --project-name "$project" ps --services --status running 2>/dev/null | sort); then
+  if ! running=$(compose "$project" ps --services --status running 2>/dev/null | sort); then
     running=""
   fi
 
@@ -206,11 +223,26 @@ current_status() {
   # because "starting" is what every deploy looks like for its first
   # seconds.
   local unhealthy
-  if ! unhealthy=$(run "$docker" compose --project-name "$project" ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$2 == "unhealthy" { print $1 " (unhealthy)" }'); then
+  if ! unhealthy=$(compose "$project" ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$2 == "unhealthy" { print $1 " (unhealthy)" }'); then
     unhealthy="cannot list container health"
   fi
 
   printf '%s\n' "$status" "$unhealthy" | grep -v '^$'
+}
+
+ps_tables() {
+  local project
+  for project in "${projects[@]}"; do
+    printf '%s\n\n' "${project_title[$project]}"
+    compose "$project" ps --all --format "$ps_table" 2>&1
+    echo
+  done
+}
+
+compose() {
+  local project=$1
+  shift
+  run "$docker" compose --project-name "$project" --project-directory "${project_dir[$project]}" "$@"
 }
 
 # Atomic, so an interrupted run cannot leave a half-written state file
@@ -243,9 +275,11 @@ html_escape() {
 # leave one run of this still hanging when the next one starts, five
 # minutes later, with nothing to notice the pile-up. A timed-out send
 # reads as a failed one, so it is retried rather than filed as sent.
-# --kill-after covers a process that ignores the TERM.
+# --kill-after covers a process that ignores the TERM. 30s because a
+# run makes up to nine of these calls, and they have to fit in the five
+# minutes together.
 run() {
-  timeout --kill-after=10s 60s "$@"
+  timeout --kill-after=10s 30s "$@"
 }
 
 main "$@"
