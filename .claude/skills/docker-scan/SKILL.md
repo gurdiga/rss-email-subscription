@@ -84,6 +84,8 @@ under a minute when scout has the results cached from an earlier run:
 ${CLAUDE_SKILL_DIR}/scripts/scan-images.sh || echo "scan-images.sh failed with exit code $?; see its output above."
 ```
 
+An uncached run triggers DigitalOcean's “Memory Utilization is running high” alert, which fires above 70% for 5 minutes. On 2026-12-25 it read 92.6% partway through a run, with prod otherwise idle, and memory was back to 558 MB once the run finished. That alert is expected during a scan. Treat it as a problem only if it arrives while no scan is running, or if the site stops answering. A cached run is too short to trigger it.
+
 The `|| echo` is there because a nonzero exit from this block aborts the skill
 load, and then nothing the script printed about the failure reaches the reader.
 The script itself exits nonzero when it cannot run or when every scan fails.
