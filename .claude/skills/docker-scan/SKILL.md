@@ -186,7 +186,7 @@ For Python packages, check if the application actually uses them:
 
 ### Step 5: Generate report
 
-Create `docker-scan-YYYY-MM-DD.md` with today's date, in the repo root.
+Create `.tmp/docker-scan-YYYY-MM-DD.md` with today's date. `.tmp/` is gitignored, so the report is never committed.
 
 **Summary table**:
 ```markdown
