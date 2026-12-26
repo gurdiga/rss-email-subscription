@@ -209,10 +209,10 @@ Create `docker-scan-YYYY-MM-DD.md` with today's date, in the repo root.
 ### Step 6: Compare with previous scan (optional)
 
 Look for the most recent previous report. Reports were named `image-check-*.md`
-before 2026-08-08, so match both, and check `.tmp/` — the one pre-2026-08-08
-report that survives sits there and is gitignored:
+before 2026-08-08, so match both. Check `.tmp/` as well: it is gitignored, and
+the reports up to 2026-12-25 were moved there on 2026-12-26:
 ```bash
-ls -1t docker-scan-*.md image-check-*.md .tmp/image-check-*.md 2>/dev/null | head -5
+ls -1t docker-scan-*.md image-check-*.md .tmp/docker-scan-*.md .tmp/image-check-*.md 2>/dev/null | head -5
 ```
 
 Identify new CVEs, fixed CVEs, and count changes since last scan.

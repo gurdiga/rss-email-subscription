@@ -11,7 +11,7 @@
 # fail their healthcheck. Exists because every other alerting path on
 # prod is a log tailer, and a container that fails to start writes no
 # lines — its silence is indistinguishable from a quiet night. See
-# CONTAINER_DOWN_DETECTION.md.
+# .tmp/CONTAINER_DOWN_DETECTION.md, which is gitignored.
 #
 # The morning run re-sends a standing outage that was already reported.
 # Mailing only on change means one missed alert is the whole of the
