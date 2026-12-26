@@ -1,6 +1,6 @@
 # postilion
 
-Authenticated submission and DKIM signing for the personal domains, so Gmail can send as them. Named after the rider who carried the mail coach’s post. Design doc: [POSTILION.md](../../POSTILION.md).
+Authenticated submission and DKIM signing for the personal domains, so Gmail can send as them. Named after the rider who carried the mail coach’s post. Design doc: [.tmp/POSTILION.md](../../.tmp/POSTILION.md), which is gitignored.
 
 Inbound mail for these domains goes to smtp-in on port 25 (its `relay_domains` and `virtual`), not here.
 
