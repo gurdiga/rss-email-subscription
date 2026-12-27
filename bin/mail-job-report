@@ -3,9 +3,9 @@
 # Usage: bin/mail-job-report NAME STATUS REPORT_FILE
 #
 # Mails a cron job's report through bin/notify, and exits with the
-# job's status. The crontab sets MAILTO="", so a job that dies before
-# its own mail step is otherwise silent: backup-purge-gfs failed on
-# a syntax error from February to November 2026 and nobody heard.
+# job's status. host/etc/cron.d/res sets MAILTO="", so a job that dies
+# before its own mail step is otherwise silent: backup-purge-gfs failed
+# on a syntax error from February to November 2026 and nobody heard.
 # Jobs therefore collect their output in REPORT_FILE and hand over
 # whatever status they ended with, success or not.
 

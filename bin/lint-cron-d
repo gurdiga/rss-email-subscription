@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+
+# Fails if cron would ignore a file in host/etc/cron.d. Prod's cron has
+# no dry run, and it reports a syntax error only in the journal, so this
+# has the real daemon load the files.
+
+set -euo pipefail
+
+dir=${1:-host/etc/cron.d}
+
+# Same Ubuntu release as prod, so the same parser.
+image=$(
+	docker build --quiet - <<-'DOCKERFILE'
+		FROM ubuntu:22.04
+		RUN apt-get update -qq \
+			&& apt-get install -y -qq --no-install-recommends cron busybox \
+			&& rm -rf /var/lib/apt/lists/*
+	DOCKERFILE
+)
+
+# The @reboot jobs do start in the container, but there is no repo, no
+# make and no network for them to act on.
+docker run --rm --interactive --network none \
+	--volume "$(realpath "$dir"):/cron.d:ro" \
+	"$image" bash -s <<-'CONTAINER'
+		set -euo pipefail
+
+		log=/tmp/cron.log
+
+		function wait_for {
+			for _ in {1..50}; do
+				if "$@"; then return; fi
+				sleep 0.1
+			done
+			echo "Timed out waiting for: $*" >&2
+			exit 2
+		}
+
+		rm -f /etc/cron.d/*
+		install -m 644 -o root -g root /cron.d/* /etc/cron.d/
+
+		busybox syslogd -O "$log"
+		wait_for test -S /dev/log
+		cron
+
+		# Logged after all the files are loaded.
+		wait_for grep -qs "Running @reboot jobs" "$log"
+
+		if grep -E "cron\.err|ERROR" "$log" >&2; then exit 1; fi
+	CONTAINER

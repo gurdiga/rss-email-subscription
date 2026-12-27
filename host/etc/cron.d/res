@@ -1,0 +1,34 @@
+MAILTO=""
+PATH=/usr/sbin:/usr/bin
+
+HOME=/root/src/rss-email-subscription
+
+59 23 * * * root make delivery-report
+59 23 * * * root make mailq-report
+@weekly root make backup backup-purge-gfs
+@weekly root make tracking-report
+
+0 3 * * 0 root make docker-prune # 3h after the @weekly restarts: prune --all deletes a container stopped mid-restart, and its image
+@weekly root make certbot-report
+@weekly root make reload-website # reload SSL certificate if updated
+@weekly root make restart-smtp-in # remount SSL certificate if updated
+@weekly root make restart-postilion # remount SSL certificate if updated
+@weekly root make list-sessions
+@weekly root make list-qid-index
+@weekly root make purge-demo-feeds
+@weekly root make open-ports-report
+
+# not using @monthly because I need it to complete before backup begins
+50 23 28 * * root make archive-old-deliveries
+
+@reboot root make start && CHECK_CONTAINERS_FORCE=1 bin/check-containers
+@reboot root make watch-smtp-out
+@reboot root make watch-app
+@reboot root make watch-website
+@reboot root make watch-delmon
+@reboot root make watch-msmtp
+*/5 * * * * root bin/check-containers
+2 7 * * * root CHECK_CONTAINERS_REMIND=1 bin/check-containers
+17 8 * * * root bin/reboot-report
+@weekly root make resolver-report
+@daily root make update-tor-exit-node-blocklist

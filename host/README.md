@@ -1,6 +1,6 @@
 # Prod host config
 
-Prod configuration outside the containers: root’s crontab (`host/crontab`) and the two mail channels the host uses for its own alerts. The other files mirror their paths on the host.
+Prod configuration outside the containers: RES’s cron jobs (`host/etc/cron.d/res`) and the two mail channels the host uses for its own alerts. The files mirror their paths on the host.
 
 ## Workflow
 
@@ -11,7 +11,11 @@ make host-diff      # what would change; non-zero when the host has drifted
 make host-install   # overwrites the installed copies
 ```
 
-A `crontab -e` on prod is drift, not a change: `host-install` replaces the crontab with `host/crontab`. If something gets changed on the host directly, copy it back here before the next install.
+An edit on prod is drift, not a change: `host-install` overwrites it. If something gets changed on the host directly, copy it back here before the next install.
+
+Root’s crontab is not RES’s: the host is shared, and `host-install` doesn’t touch it. `host-diff` complains only if it still contains RES’s jobs, which would then run twice.
+
+A syntax error in `/etc/cron.d/res` makes cron ignore the whole file, with nothing but a line in the journal, so every alert would stop. `make lint` runs `bin/lint-cron-d` when a cron file is staged; it has prod’s version of cron load the files in a container.
 
 One file is not in the repo: `/etc/msmtp-password`, which holds the app password of `res.system.notifications@gmail.com`, a Gmail account that exists only to send these alerts. `/etc/msmtprc` reads it through `passwordeval`. Create it with mode 600 and owner root, containing only the password. `host-install` refuses to run without it, because msmtp failing to authenticate silences every alert.
 

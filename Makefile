@@ -103,7 +103,7 @@ cw:
 pre-commit: lint-quiet compile-quiet test-quiet test-shell-scripts-quiet format-check-quiet
 pc: pre-commit
 
-lint: lint-mocha-only lint-require-strict-interpolation lint-comment-width lint-docker-compose lint-dockerfile lint-shell-scripts lint-nginx-config lint-dnsmasq-conf
+lint: lint-mocha-only lint-require-strict-interpolation lint-comment-width lint-docker-compose lint-dockerfile lint-shell-scripts lint-nginx-config lint-dnsmasq-conf lint-cron-d
 l: lint
 
 unused-exports:
@@ -134,6 +134,12 @@ lint-dnsmasq-conf:
 	@command="dnsmasq --test -C docker-services/resolver/etc/dnsmasq.conf"
 	if ! $$command &> /dev/null; then
 		$$command
+	fi
+
+# Only when relevant files are staged: it needs Docker running.
+lint-cron-d:
+	@if git diff --cached --name-only | grep -qE '^(host/etc/cron\.d/|bin/lint-cron-d$$)'; then
+		bin/lint-cron-d
 	fi
 
 lint-dockerfile:
@@ -394,7 +400,8 @@ update-tor-exit-node-blocklist:
 			|| { echo "Failed step: reload"; return 1; }
 	}
 
-	# The crontab sets MAILTO="", so stderr has to travel in the alert itself.
+	# host/etc/cron.d/res sets MAILTO="", so stderr has to travel in the
+	# alert itself.
 	if error=$$(refresh_blocklist 2>&1)
 	then
 		rm -f $$raw
@@ -706,7 +713,7 @@ host-install:
 	install -m 644 -o root -g root host/etc/apticron/mailrc /etc/apticron/mailrc
 	install -m 644 -o root -g root host/etc/cron.d/apticron /etc/cron.d/apticron
 	install -m 755 -o root -g root host/usr/local/sbin/apticron-sendmail /usr/local/sbin/apticron-sendmail
-	crontab host/crontab
+	install -m 644 -o root -g root host/etc/cron.d/res /etc/cron.d/res
 
 # Exits non-zero when the host has drifted from host/. The + lines are
 # what host-install would put in place.
@@ -721,7 +728,13 @@ host-diff:
 		sed -E 's/^([-+ ][[:space:]]*password[[:space:]]).*/\1<hidden>/' ||
 		status=1
 	done
-	crontab -l | diff -u --label "crontab -l" - host/crontab || status=1
+
+	# RES's jobs used to live in root's crontab. Any left there run twice.
+	# Other projects' jobs are not drift.
+	if crontab -l 2>/dev/null | grep -F rss-email-subscription; then
+		echo "root's crontab still has RES jobs: they run twice" >&2
+		status=1
+	fi
 	exit $$status
 
 # cron @weekly

@@ -58,8 +58,8 @@ EOF
   if ! "$msmtp" "$recipient" <<<"$mail"; then
 
     # Only bin/check-containers retries on this exit status. For other
-    # callers the alert is lost: the crontab sets MAILTO="", so cron
-    # discards stderr, and the only record is msmtp's own line in
+    # callers the alert is lost: host/etc/cron.d/res sets MAILTO="", so
+    # cron discards stderr, and the only record is msmtp's own line in
     # /var/log/msmtp. Echoed anyway for the interactive case.
     echo "notify: msmtp failed, alert not delivered:" >&2
     printf '%s\n' "$message" >&2
