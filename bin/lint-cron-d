@@ -8,6 +8,13 @@ set -euo pipefail
 
 dir=${1:-host/etc/cron.d}
 
+# cron skips files with any other name, and logs nothing about it.
+# Finder's .DS_Store is no cron file, so skipping it is fine.
+if find "$dir" -type f ! -name .DS_Store | grep -vE '/[A-Za-z0-9_-]+$' >&2; then
+	echo "cron ignores files with such names: use only A-Z a-z 0-9 _ -" >&2
+	exit 1
+fi
+
 # Same Ubuntu release as prod, so the same parser.
 image=$(
 	docker build --quiet - <<-'DOCKERFILE'
