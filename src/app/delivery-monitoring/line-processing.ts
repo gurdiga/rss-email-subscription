@@ -56,10 +56,15 @@ export function isDeliveryAttemptLine(line: string): boolean {
   return deliveryAttemptLineRe.test(line);
 }
 
+// What qmgr logs when it gives up on a message after
+// maximal_queue_lifetime. It never reaches storage as such: see
+// getAdjustedStatus.
+export const expiredStatus = 'expired';
+
 export interface DeliveryAttemptDetails {
   timestamp: Date;
   qid: string;
-  status: PostfixDeliveryStatus;
+  status: PostfixDeliveryStatus | typeof expiredStatus;
   message: string;
 }
 
@@ -97,6 +102,31 @@ export function handleLine(line: string, storage: AppStorage): Result<void> {
   if (isDeliveryAttemptLine(line)) {
     return handleDeliveryAttemptLine(line, storage);
   }
+
+  const expiryDetails = makeExpiryDetails(line);
+
+  if (expiryDetails) {
+    return recordDeliveryDetails(expiryDetails, storage);
+  }
+}
+
+// The force- variant comes from postsuper -e or -f.
+const expiryLineRe =
+  /^(?<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+\-]\d{2}:\d{2}) .+postfix\/qmgr\[\d+\]: (?<qid>[0-9A-Za-z]+): from=<.*>, (?<message>status=(?:force-)?expired, .+)$/;
+
+export function makeExpiryDetails(line: string): DeliveryAttemptDetails | undefined {
+  const groups = line.match(expiryLineRe)?.groups;
+
+  if (!groups) {
+    return;
+  }
+
+  return {
+    timestamp: new Date(groups['timestamp']!),
+    qid: groups['qid']!,
+    status: expiredStatus,
+    message: groups['message']!,
+  };
 }
 
 export function handleDeliveryAttemptLine(line: string, storage: AppStorage): Result<void> {
@@ -106,6 +136,10 @@ export function handleDeliveryAttemptLine(line: string, storage: AppStorage): Re
     return makeErr(si`Failed to ${makeDeliveryAttemptDetails.name}: ${details.reason}`);
   }
 
+  return recordDeliveryDetails(details, storage);
+}
+
+function recordDeliveryDetails(details: DeliveryAttemptDetails, storage: AppStorage): Result<void> {
   const qIdIndexEntryStorageKey = getQIdIndexEntryStorageKey(details.qid);
   const hasQIdIndexEntry = storage.hasItem(qIdIndexEntryStorageKey);
 
@@ -149,15 +183,14 @@ export function shelveMessage(
 
   const storageKey = getStoredMessageStorageKey(storedMessageDetails);
   const { messageId } = storedMessageDetails;
-  const newStatus = getAdjustedStatus(status, message);
+  const oldStatus = storedMessageDetails.status;
+  const newStatus = getAdjustedStatus(status, message, oldStatus);
 
   const result = appendStoredEmailMessageStatus(storage, storageKey, messageId, newStatus, message, timestamp);
 
   if (isErr(result)) {
     return makeErr(si`Failed to ${appendStoredEmailMessageStatus.name}: ${result.reason}`);
   }
-
-  const oldStatus = storedMessageDetails.status;
 
   if (newStatus === oldStatus) {
     return;
@@ -193,13 +226,20 @@ export function shelveMessage(
 }
 
 export function getAdjustedStatus(
-  status: PostfixDeliveryStatus,
-  message: string
+  status: DeliveryAttemptDetails['status'],
+  message: string,
+  oldStatus: StoredEmailStatus
 ): PostfixDeliveryStatus | SyntheticDeliveryStatus {
+  if (status === expiredStatus) {
+    // The expiry line gives no reason, so keep the one already known.
+    return oldStatus === SyntheticDeliveryStatus.MailboxFull ? oldStatus : PostfixDeliveryStatus.Bounced;
+  }
+
   const mailboxFullAnchors = [
     // prettier: keep these stacked
     'The email account that you tried to reach is over quota.',
     'user over quota',
+    'inbox is out of storage space',
     // We’ll add more here as we find them
   ];
 
@@ -263,8 +303,8 @@ interface Extraction {
   rest: string;
 }
 
-function isFinalStatus(deliveryStatus: PostfixDeliveryStatus) {
-  const finalStatuses = [PostfixDeliveryStatus.Sent, PostfixDeliveryStatus.Bounced];
+function isFinalStatus(deliveryStatus: DeliveryAttemptDetails['status']) {
+  const finalStatuses = [PostfixDeliveryStatus.Sent, PostfixDeliveryStatus.Bounced, expiredStatus];
 
   return finalStatuses.includes(deliveryStatus);
 }
