@@ -1,6 +1,6 @@
 # Prod host config
 
-Prod configuration outside the containers: RES’s cron jobs (`host/etc/cron.d/res`) and the two mail channels the host uses for its own alerts. The files mirror their paths on the host.
+Prod configuration outside the containers: RES’s cron jobs (`host/etc/cron.d/res`), the two mail channels the host uses for its own alerts, and the journal’s 12-month limit. The files mirror their paths on the host.
 
 ## Workflow
 

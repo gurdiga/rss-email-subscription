@@ -714,6 +714,8 @@ host-install:
 	install -m 644 -o root -g root host/etc/cron.d/apticron /etc/cron.d/apticron
 	install -m 755 -o root -g root host/usr/local/sbin/apticron-sendmail /usr/local/sbin/apticron-sendmail
 	install -m 644 -o root -g root host/etc/cron.d/res /etc/cron.d/res
+	install -D -m 644 -o root -g root host/etc/systemd/journald.conf.d/retention.conf /etc/systemd/journald.conf.d/retention.conf
+	systemctl restart systemd-journald
 
 # Exits non-zero when the host has drifted from host/. The + lines are
 # what host-install would put in place.

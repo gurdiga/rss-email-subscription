@@ -1,7 +1,8 @@
 # msmtp opens the file per send, so no postrotate signal is needed.
+# 11 rotated files plus the current one make 12 months.
 /var/log/msmtp {
   monthly
-  rotate 60
+  rotate 11
   missingok
   notifempty
   compress
