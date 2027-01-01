@@ -281,12 +281,15 @@ export async function measureLongestTickGap<R>(f: () => Promise<R>): Promise<{ r
   };
   const interval = setInterval(tick, 5);
 
-  const result = await f();
+  try {
+    const result = await f();
 
-  // The result may arrive before the tick that a stall held up.
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  clearInterval(interval);
-  tick();
+    // The result may arrive before the tick that a stall held up.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    tick();
 
-  return { result, longestGapMs };
+    return { result, longestGapMs };
+  } finally {
+    clearInterval(interval);
+  }
 }
