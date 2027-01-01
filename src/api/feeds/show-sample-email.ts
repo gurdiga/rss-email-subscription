@@ -1,4 +1,9 @@
-import { makeEmailContent, makeUnsubscribeUrl } from '../../app/email-sending/email-content';
+import {
+  ItemEmailContent,
+  makeEmailContent,
+  makeItemEmailContent,
+  makeUnsubscribeUrl,
+} from '../../app/email-sending/email-content';
 import { makeItemEmailContentInWorker } from '../../app/email-sending/item-content-worker';
 import { sendEmail } from '../../app/email-sending/email-delivery';
 import { FullEmailAddress, makeFullEmailAddress } from '../../app/email-sending/emails';
@@ -9,7 +14,6 @@ import { loadAccount } from '../../domain/account-storage';
 import { EmailAddress, HashedEmail } from '../../domain/email-address';
 import { makeEmailAddress, makeEmailAddressFromFeedId } from '../../domain/email-address-making';
 import {
-  FeedEmailSubjectSpec,
   PublicShowSampleEmailRequest,
   PublicShowSampleEmailResponse,
   ShowSampleEmailRequest,
@@ -21,7 +25,7 @@ import { makeFeedId, makeSampleFeedId } from '../../domain/feed-id';
 import { isFeedNotFound, loadFeed } from '../../domain/feed-storage';
 import { RssItem } from '../../domain/rss-item';
 import { makeAppError, makeInputError, makeNotAuthenticatedError, makeSuccess } from '../../shared/api-response';
-import { isErr, makeValues } from '../../shared/lang';
+import { isErr, makeValues, Result } from '../../shared/lang';
 import { makeCustomLoggers } from '../../shared/logging';
 import { si } from '../../shared/string-utils';
 import { AppRequestHandler } from '../app-request-handler';
@@ -115,14 +119,12 @@ export const showSampleEmail: AppRequestHandler = async function showSampleEmail
   const recipient = makeRecipientForSampleEmail(account.email);
   const unsubscribeUrl = makeUnsubscribeUrl(feed.id, recipient, env.DOMAIN_NAME);
 
-  const result = await sendSampleEmail(
-    env,
-    recipient,
-    sender,
+  const itemContent = await makeItemEmailContentInWorker(
     feedInfo.mostRecentItem,
-    unsubscribeUrl,
+    makeFullItemText(),
     feed.emailSubjectSpec
   );
+  const result = await sendSampleEmail(env, recipient, sender, itemContent, unsubscribeUrl);
 
   logInfo('sendSampleEmail', {
     recipient: recipient.emailAddress.value,
@@ -145,12 +147,9 @@ async function sendSampleEmail(
   env: AppEnv,
   recipient: HashedEmail,
   sender: FullEmailAddress,
-  mostRecentPost: RssItem,
-  unsubscribeUrl: URL,
-  emailSubjectSpec: FeedEmailSubjectSpec
+  itemContent: Result<ItemEmailContent>,
+  unsubscribeUrl: URL
 ) {
-  const itemContent = await makeItemEmailContentInWorker(mostRecentPost, makeFullItemText(), emailSubjectSpec);
-
   if (isErr(itemContent)) {
     return itemContent;
   }
@@ -231,7 +230,12 @@ async function sendFixedSampleEmail(recipient: HashedEmail, env: AppEnv) {
   const sender = makeFullEmailAddress(publicSampleSenderName, feedEmailAddress);
   const unsubscribeUrl = makeUnsubscribeUrl(makeSampleFeedId(), recipient, env.DOMAIN_NAME);
   const placeholderPost = makePublicSamplePost(env.DOMAIN_NAME);
-  const result = await sendSampleEmail(env, recipient, sender, placeholderPost, unsubscribeUrl, makeItemTitle());
+
+  // Not in the worker, because this post is our own text. Anyone can
+  // ask for the preview, and the item-content queue has no cap, so
+  // previews would pile up there ahead of the feed checks.
+  const itemContent = makeItemEmailContent(placeholderPost, makeFullItemText(), makeItemTitle());
+  const result = await sendSampleEmail(env, recipient, sender, itemContent, unsubscribeUrl);
 
   return { result, sender, subject: placeholderPost.title };
 }
