@@ -55,7 +55,7 @@ export async function parseRssFeed(
   }
 }
 
-interface InvalidRssItem {
+export interface InvalidRssItem {
   kind: 'InvalidRssItem';
   reason: string;
   item: ParsedRssItem;

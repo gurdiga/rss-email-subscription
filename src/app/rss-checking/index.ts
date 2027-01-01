@@ -3,7 +3,7 @@ import { AccountId } from '../../domain/account';
 import { AppSettings } from '../../domain/app-settings';
 import { Feed } from '../../domain/feed';
 import { AppStorage } from '../../domain/storage';
-import { isEmpty, isNotEmpty } from '../../shared/array-utils';
+import { isEmpty } from '../../shared/array-utils';
 import { isErr } from '../../shared/lang';
 import { LoggerFunction, makeCustomLoggers } from '../../shared/logging';
 import { humanSize } from '../../shared/number-utils';
@@ -15,7 +15,7 @@ import { markFeedCheckFailureAlerted, recordFeedCheckFailure, resetFeedCheckFail
 import { selectNewItems } from './item-selection';
 import { getLastPostMetadata, recordLastPostMetadata } from './last-post-timestamp';
 import { recordNewRssItems } from './new-item-recording';
-import { parseRssFeed } from './rss-parsing';
+import { parseScheduledRssFeed } from './rss-feed-worker';
 import { makeCappedFetch } from './fetch';
 import { checkRobotsTxt } from './robots-txt';
 import { fetchRss, scheduledFeedMaxBytes } from './rss-response';
@@ -73,7 +73,7 @@ export async function checkRss(
     return 1;
   }
 
-  const rssParsingResult = await parseRssFeed(rssResponse);
+  const rssParsingResult = await parseScheduledRssFeed(rssResponse);
 
   if (isErr(rssParsingResult)) {
     logError('Failed parsing RSS items', { reason: rssParsingResult.reason });
@@ -89,12 +89,12 @@ export async function checkRss(
     logError('Failed resetting feed check failures', { reason: resetResult.reason });
   }
 
-  const { validItems, invalidItems } = rssParsingResult;
+  const { validItems, invalidItemCount, firstInvalidItems } = rssParsingResult;
 
-  if (isNotEmpty(invalidItems)) {
+  if (invalidItemCount > 0) {
     logWarning('Found invalid items', {
-      count: invalidItems.length,
-      first2InvalidItems: invalidItems.slice(0, 2), // Slicing because of Docker’s 16k log message length.
+      count: invalidItemCount,
+      first2InvalidItems: firstInvalidItems, // Only 2 because of Docker’s 16k log message length.
     });
   }
 

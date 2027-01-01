@@ -153,8 +153,8 @@ services:
     environment:
       <<: [*base-env, *cron-env]
     command: node dist/app/cron.js
-    # A day of 5-minute samples peaked at 79 MiB. Items are parsed in
-    # a worker capped at 192 MiB of heap (worker-job.ts), one
+    # A day of 5-minute samples peaked at 79 MiB. Feeds and items are
+    # parsed in a worker capped at 192 MiB of heap (worker-job.ts), one
     # at a time, so 384m leaves room.
     mem_limit: 384m
     <<: [*logging, *x-disable-ipv6, *x-dns]
