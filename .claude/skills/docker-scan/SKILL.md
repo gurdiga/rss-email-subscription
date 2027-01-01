@@ -175,14 +175,14 @@ Not all flagged packages warrant action. Assess each by its actual runtime role:
 |---|---|---|---|
 | Core runtime lib | openssl, cryptography | High — fix immediately | Yes |
 | Build tool | wheel, pip | None — never called at runtime | No |
-| stdlib dep, unused | sqlite in certbot | None — app doesn't use it | No |
+| stdlib dep, unused | sqlite in a Python image | None — app doesn't use it | No |
 | npm devDependency | glob, minimatch pruned by `npm prune --omit=dev` | None | No |
 | npm-bundled internal | tar in `/usr/local/lib/node_modules/npm/` | None at runtime | No |
 
 For Python packages, check if the application actually uses them:
 - `wheel`: packaging tool, never called after install
 - `sqlite`: check if app opens any `.db` files or uses `import sqlite3`
-- `cryptography`: used at runtime for TLS/ACME (e.g. certbot) — fix this
+- `cryptography`: used at runtime for TLS — fix this
 
 ### Step 5: Generate report
 
@@ -223,7 +223,7 @@ Identify new CVEs, fixed CVEs, and count changes since last scan.
 succeeds.** Use the Makefile target for the affected image, e.g.:
 
 ```bash
-make app        # or: make certbot, make logger, etc.
+make app        # or: make lego, make logger, etc.
 ```
 
 If the build fails, diagnose before committing — don't push broken Dockerfiles.
@@ -252,10 +252,10 @@ After building, verify there are no critical dependency conflicts:
 docker run --rm <image>:latest python -c "import <package>; print('ok')"
 ```
 
-For certbot specifically, also verify pyopenssl compatibility:
-```bash
-docker run --rm <image>:latest python -c "import certbot; import OpenSSL; print('ok')"
-```
+### lego
+
+A single Go binary on Alpine, so there are no package pins to bump: move the
+tag and digest in `docker-services/lego/Dockerfile` to the latest release.
 
 ### Debian/Ubuntu base packages (boky/postfix, Ubuntu resolver)
 

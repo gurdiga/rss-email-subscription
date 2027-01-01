@@ -83,8 +83,8 @@ services:
     # Time for the entrypoint to drain the queue on stop, see run_postfix.
     stop_grace_period: 90s
     volumes:
-      - ./.tmp/certbot/conf/live/feedsubscription.com/fullchain.pem:/etc/postfix/cert/smtp.cert:ro
-      - ./.tmp/certbot/conf/live/feedsubscription.com/privkey.pem:/etc/postfix/cert/smtp.key:ro
+      - ./.tmp/lego/certificates/feedsubscription.com.crt:/etc/postfix/cert/smtp.cert:ro
+      - ./.tmp/lego/certificates/feedsubscription.com.key:/etc/postfix/cert/smtp.key:ro
     environment:
       SMTP_IN_SASL_PASSWORD: ${SMTP_IN_SASL_PASSWORD?}
     <<: [*logging, *x-disable-ipv6, *x-dns]
@@ -115,8 +115,8 @@ services:
     volumes:
       - ./.tmp/opendkim-keys:/mnt/opendkim-keys:ro
       - ./.tmp/postilion-queue:/var/spool/postfix
-      - ./.tmp/certbot/conf/live/feedsubscription.com/fullchain.pem:/etc/postfix/cert/smtp.cert:ro
-      - ./.tmp/certbot/conf/live/feedsubscription.com/privkey.pem:/etc/postfix/cert/smtp.key:ro
+      - ./.tmp/lego/certificates/feedsubscription.com.crt:/etc/postfix/cert/smtp.cert:ro
+      - ./.tmp/lego/certificates/feedsubscription.com.key:/etc/postfix/cert/smtp.key:ro
     environment:
       TZ: UTC
       POSTILION_SASL_PASSWORD_GURDIGA_COM: ${POSTILION_SASL_PASSWORD_GURDIGA_COM?}
@@ -234,7 +234,6 @@ services:
       net:
         ipv4_address: 10.5.5.5
 
-  # Thanks to https://github.com/wmnnd/nginx-certbot
   website:
     depends_on: [api]
     container_name: website
@@ -246,7 +245,8 @@ services:
       - ./website/html:/usr/share/nginx/html:ro
       - ./website/nginx/conf.d:/etc/nginx/conf.d:ro
       - ./.tmp/nginx-blocklists:/etc/nginx/blocklists:ro
-      - ./.tmp/certbot/conf:/etc/letsencrypt
+      # Only the certificates: the ACME account key is next to them.
+      - ./.tmp/lego/certificates:/etc/lego/certificates:ro
     environment:
       NGINX_HOST: feedsubscription.com
     <<: [*logging, *x-disable-ipv6, *x-dns]
@@ -263,23 +263,36 @@ services:
       net:
         ipv4_address: ${NGINX_IP_ADDRESS?}
 
-  # Thanks to https://github.com/wmnnd/nginx-certbot
-  certbot:
+  lego:
     depends_on:
       logger:
         condition: service_healthy
       resolver:
         condition: service_healthy
-    container_name: certbot
-    hostname: certbot
-    image: certbot
+    container_name: lego
+    hostname: lego
+    image: lego
     restart: always
     volumes:
-      - ./.tmp/certbot/conf:/etc/letsencrypt
-      - ./website/html:/var/www/certbot
+      - ./.tmp/lego:/etc/lego
+      - ./website/html:/var/www/html
+    # Here rather than as flags because cron and `make ssl` both call
+    # `lego run`, and lego reissues early when its settings change.
+    environment:
+      LEGO_PATH: /etc/lego
+      LEGO_CERT_NAME: feedsubscription.com
+      LEGO_DOMAINS: feedsubscription.com,www.feedsubscription.com
+      # Otherwise a domain removed above stays on the certificate.
+      LEGO_FORCE_CERT_DOMAINS: 'true'
+      LEGO_EMAIL: gurdiga@gmail.com
+      LEGO_ACCEPT_TOS: 'true'
+      LEGO_KEY_TYPE: EC256
+      LEGO_HTTP: 'true'
+      LEGO_HTTP_WEBROOT: /var/www/html
+      LEGO_LOG_FORMAT: text
     entrypoint: >-
       /bin/sh -c '
-        certbot --version;
+        /lego --version;
         exec crond -f -d 8;
       '
     <<: [*logging, *x-disable-ipv6, *x-dns]

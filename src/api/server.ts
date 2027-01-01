@@ -192,8 +192,8 @@ async function main() {
         'https',
         https.createServer(
           {
-            key: readFileSync('.tmp/certbot/conf/live/feedsubscription.com/privkey.pem'),
-            cert: readFileSync('.tmp/certbot/conf/live/feedsubscription.com/cert.pem'),
+            key: readFileSync('.tmp/lego/certificates/feedsubscription.com.key'),
+            cert: readFileSync('.tmp/lego/certificates/feedsubscription.com.crt'),
           },
           expressServer
         ),

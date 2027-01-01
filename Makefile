@@ -120,8 +120,7 @@ lint-nginx-config:
 		docker run --rm \
 			-v $$PWD/website/nginx/nginx.conf:/etc/nginx/nginx.conf:ro \
 			-v $$PWD/website/nginx/conf.d/website.conf:/etc/nginx/conf.d/website.conf:ro \
-			-v $$PWD/.tmp/certbot/conf/live/feedsubscription.com/fullchain.pem:/etc/letsencrypt/live/feedsubscription.com/fullchain.pem:ro \
-			-v $$PWD/.tmp/certbot/conf/live/feedsubscription.com/privkey.pem:/etc/letsencrypt/live/feedsubscription.com/privkey.pem:ro \
+			-v $$PWD/.tmp/lego/certificates:/etc/lego/certificates:ro \
 			-e NGINX_ENTRYPOINT_QUIET_LOGS=1 \
 			"$$nginx_image" \
 			nginx -q -t -c /etc/nginx/nginx.conf; \
@@ -452,52 +451,41 @@ restart-postilion:
 purge-smtp-queue:
 	docker exec -it smtp postsuper -d ALL
 
-certbot:
+lego:
 	@$(call include_log_to)
 
+	set -euo pipefail
 	docker build \
 		--progress=plain \
 		$(DOCKER_BUILD_FLAGS) \
-		--tag certbot \
-		-f docker-services/certbot/Dockerfile \
-		. |&
-	log_to .tmp/logs/feedsubscription/docker-build-certbot.log
+		--tag lego \
+		docker-services/lego |&
+	log_to .tmp/logs/feedsubscription/docker-build-lego.log
 
-start-certbot: certbot
+start-lego: lego
 	docker compose --project-name res up --remove-orphans --detach \
-		-- certbot
+		-- lego
 
-# NOTE: When changing certificate domains, clear or move ./.tmp/certbot/conf/
-# first; the restart below re-mounts it into the container.
+# Issues the certificate, or renews it when due. The settings, domains
+# included, are in docker-compose.yml; `make start-lego` applies changes.
 ssl:
-	docker restart certbot
-	docker exec certbot certbot certonly \
-		--webroot --webroot-path /var/www/certbot \
-		--domains feedsubscription.com \
-		--domains www.feedsubscription.com \
-		--expand \
-		--rsa-key-size 4096 \
-		--agree-tos \
-		--non-interactive \
-		--email gurdiga@gmail.com
+	docker exec lego /lego run
 	docker kill --signal=SIGHUP website
 
 # Local-dev TLS for https://localhost.feedsubscription.com. Rerunnable; run
 # once on a new Mac. Installs mkcert, creates and trusts a local CA, and
 # writes the cert to the same paths where the website container expects the
 # prod LE cert. api-test trusts the CA via NODE_EXTRA_CA_CERTS.
-LOCAL_CERT_DIR=./.tmp/certbot/conf/live/feedsubscription.com
+LOCAL_CERT_DIR=./.tmp/lego/certificates
 
 local-ssl:
 	command -v mkcert > /dev/null || brew install mkcert
 	mkcert -install
 	mkdir -p $(LOCAL_CERT_DIR)
-	rm -f $(LOCAL_CERT_DIR)/fullchain.pem $(LOCAL_CERT_DIR)/privkey.pem
 	mkcert \
-		-cert-file $(LOCAL_CERT_DIR)/fullchain.pem \
-		-key-file $(LOCAL_CERT_DIR)/privkey.pem \
+		-cert-file $(LOCAL_CERT_DIR)/feedsubscription.com.crt \
+		-key-file $(LOCAL_CERT_DIR)/feedsubscription.com.key \
 		localhost.feedsubscription.com
-	cp $(LOCAL_CERT_DIR)/fullchain.pem $(LOCAL_CERT_DIR)/cert.pem
 	grep -q 'localhost\.feedsubscription\.com' /etc/hosts \
 		|| echo '127.0.0.1	localhost.feedsubscription.com' | sudo tee -a /etc/hosts
 	docker kill --signal=SIGHUP website 2> /dev/null || true
@@ -740,18 +728,20 @@ host-diff:
 	exit $$status
 
 # cron @weekly
-certbot-report:
+lego-report:
 	@(
-		output=$$(ls -1t .tmp/logs/feedsubscription/certbot.log{,-*.gz} | \
+		output=$$(ls -1t .tmp/logs/feedsubscription/lego.log{,-*.gz} | \
 			head -2 | \
 			sort -r | \
 			xargs zcat -f | \
 			awk '/crond:/{buf=""} {buf=buf (buf==""?"":"\n") $$0} END{print buf}')
 
-		if echo "$$output" | grep -qE '(error|ERROR|fail|FAIL|Failed to renew|Problem binding|An unexpected error)'; then
-			subject="RES weekly-certbot FAILURE"
+		# Looks for success, so that a run that never happened is a failure.
+		if grep -qE 'Skip renewal|Server responded with a certificate' <<<"$$output" &&
+			! grep -q 'level=ERROR' <<<"$$output"; then
+			subject="RES weekly-lego"
 		else
-			subject="RES weekly-certbot"
+			subject="RES weekly-lego FAILURE"
 		fi
 
 		echo "Subject: $$subject"
@@ -1064,7 +1054,7 @@ clean:
 	rm -rf website/html/ src/api/web-ui-scripts/ dist/
 
 clean-docker: stop
-	docker image rm --force app smtp-out smtp-in website certbot logger
+	docker image rm --force app smtp-out smtp-in website lego logger
 
 init-data-dir:
 	@require=$${DATA_DIR_ROOT:?envar is missing}
@@ -1394,7 +1384,7 @@ docker-image-check:
 		docker scout cves --exit-code "$$image"
 	done
 
-all-images: app certbot logger smtp-in smtp-out postilion website resolver
+all-images: app lego logger smtp-in smtp-out postilion website resolver
 
 fresh-images:
 	$(MAKE) DOCKER_BUILD_FLAGS=--no-cache all-images

@@ -15,7 +15,7 @@ Inbound mail for these domains goes to smtp-in on port 25 (its `relay_domains` a
 ## Volumes
 
 - `.tmp/opendkim-keys` at `/mnt/opendkim-keys`, read-only: one `<domain>.private` per KeyTable domain, from `make dkim-key DKIM_DOMAIN=<domain>`. The container won’t start with one missing.
-- The Let’s Encrypt cert at `/etc/postfix/cert/smtp.{cert,key}`, the same files as smtp-in. Renewal leaves bind-mounted files stale, hence the weekly `make restart-postilion` in cron.
+- The Let’s Encrypt cert at `/etc/postfix/cert/smtp.{cert,key}`, the same files as smtp-in. lego renews them in place, so the mounts stay current; the weekly `make restart-postilion` in cron makes sure Postfix loads the new ones.
 - `.tmp/postilion-queue` at `/var/spool/postfix`.
 
 ## Gmail “Send mail as”

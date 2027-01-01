@@ -1,0 +1,5 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# lego sleeps up to 8 minutes before renewing, and the @weekly jobs on the
+# host (lego-report, reload-website) need it done by Sunday midnight.
+17 20 * * 6 /lego run >/proc/1/fd/1 2>/proc/1/fd/2

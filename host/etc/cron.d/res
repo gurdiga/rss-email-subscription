@@ -9,10 +9,10 @@ HOME=/root/src/rss-email-subscription
 @weekly root make tracking-report
 
 0 3 * * 0 root make docker-prune # 3h after the @weekly restarts: prune --all deletes a container stopped mid-restart, and its image
-@weekly root make certbot-report
+@weekly root make lego-report
 @weekly root make reload-website # reload SSL certificate if updated
-@weekly root make restart-smtp-in # remount SSL certificate if updated
-@weekly root make restart-postilion # remount SSL certificate if updated
+@weekly root make restart-smtp-in # reload SSL certificate if updated
+@weekly root make restart-postilion # reload SSL certificate if updated
 @weekly root make list-sessions
 @weekly root make list-qid-index
 @weekly root make purge-demo-feeds

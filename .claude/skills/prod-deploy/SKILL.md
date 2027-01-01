@@ -38,7 +38,7 @@ Replace `<targets>` with the services to rebuild before restarting.
 | Service      | Target     | Notes                          |
 |--------------|------------|--------------------------------|
 | app          | `app`      | Also recreates delmon and api  |
-| certbot      | `certbot`  |                                |
+| lego         | `lego`     | Issues and renews the TLS cert |
 | logger       | `logger`   |                                |
 | website      | `website`  |                                |
 | smtp-in      | `smtp-in`  | Drains itself, see below       |
@@ -83,10 +83,10 @@ ssh -S ~/.ssh/control-feedsubscription feedsubscription.com \
   'cd ~/src/rss-email-subscription && git pull && make app start'
 ```
 
-Deploy certbot, logger, and website together:
+Deploy lego, logger, and website together:
 ```bash
 ssh -S ~/.ssh/control-feedsubscription feedsubscription.com \
-  'cd ~/src/rss-email-subscription && git pull && make certbot logger website start'
+  'cd ~/src/rss-email-subscription && git pull && make lego logger website start'
 ```
 
 Deploy all images (full rebuild):
@@ -126,5 +126,5 @@ Look for `status=sent (250 2.0.0 OK)` for each queued message, and `removed` con
 
 - Always `git push` before deploying so `git pull` on prod gets the latest commits.
 - `make start` is always appended — it's a no-op for containers whose image didn't change.
-- Timeout: allow up to 5 minutes for builds that compile TypeScript (app) or download pip packages (certbot).
-- After certbot rebuilds: verify with `docker exec certbot python -c "import certbot; import OpenSSL; print('ok')"`.
+- Timeout: allow up to 5 minutes for builds that compile TypeScript (app).
+- After lego rebuilds: verify with `docker exec lego /lego run`, which logs “Skip renewal” unless the cert is due.

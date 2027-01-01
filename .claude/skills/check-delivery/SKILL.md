@@ -44,7 +44,7 @@ If the most recent entry is older than expected for that feed's posting cadence,
 
 .tmp/logs/feedsubscription/
   smtp-out.log      # Postfix outbound log — the one relevant here
-  api.log, app.log, smtp-in.log, website.log, delmon.log, certbot.log  # not used by this skill
+  api.log, app.log, smtp-in.log, website.log, delmon.log, lego.log  # not used by this skill
 ```
 
 ## Workflow
