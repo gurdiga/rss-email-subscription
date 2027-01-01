@@ -3,7 +3,8 @@ import { makeFullItemText, makeItemTitle } from '../../domain/feed';
 import { RssItem } from '../../domain/rss-item';
 import { isErr } from '../../shared/lang';
 import { makeItemEmailContent } from './email-content';
-import { defaultItemContentWorkerLimits, makeItemEmailContentInWorker } from './item-content-worker';
+import { defaultWorkerLimits } from '../worker-job';
+import { makeItemEmailContentInWorker } from './item-content-worker';
 
 describe(makeItemEmailContentInWorker.name, function () {
   // Each worker loads ts-node before it starts, which takes a second or
@@ -27,7 +28,7 @@ describe(makeItemEmailContentInWorker.name, function () {
 
   it('returns an Err on timeout without blocking this thread, and runs the next item', async () => {
     const nestedItem: RssItem = { ...item, content: '<div>'.repeat(100_000) };
-    const limits = { ...defaultItemContentWorkerLimits, timeoutMs: 1000 };
+    const limits = { ...defaultWorkerLimits, timeoutMs: 1000 };
     let tickCount = 0;
     const interval = setInterval(() => tickCount++, 100);
 
@@ -44,7 +45,7 @@ describe(makeItemEmailContentInWorker.name, function () {
 
   it('returns an Err when the worker runs out of heap', async () => {
     const heavyItem: RssItem = { ...item, content: '<a>'.repeat(170_000) };
-    const limits = { ...defaultItemContentWorkerLimits, maxOldGenerationSizeMb: 96 };
+    const limits = { ...defaultWorkerLimits, maxOldGenerationSizeMb: 96 };
 
     const result = await makeItemEmailContentInWorker(heavyItem, makeFullItemText(), makeItemTitle(), limits);
 
