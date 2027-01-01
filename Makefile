@@ -859,7 +859,12 @@ website:
 		. |&
 	log_to .tmp/logs/feedsubscription/docker-build-website.log
 
+# The web-ui scripts go through the site’s src/ because Eleventy would
+# remove them from dist/. Without this, website/html gets whatever copy
+# the last `make start-dev` left there.
 build-website:
+	@set -e
+	./src/web-ui/build-web-ui.sh ../feedsubscription.com/src/web-ui-scripts
 	( cd ../feedsubscription.com && source ~/.nvm/nvm.sh && nvm use && make build-prod )
 	rsync -avz --delete-after ../feedsubscription.com/dist/ website/html/
 
