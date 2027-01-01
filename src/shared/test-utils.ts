@@ -267,3 +267,26 @@ export function makeCreateElementStub() {
     return element;
   });
 }
+
+/** Reports the longest time this thread ran no timers. */
+export async function measureLongestTickGap<R>(f: () => Promise<R>): Promise<{ result: R; longestGapMs: number }> {
+  let lastTick = performance.now();
+  let longestGapMs = 0;
+
+  const tick = () => {
+    const now = performance.now();
+
+    longestGapMs = Math.max(longestGapMs, now - lastTick);
+    lastTick = now;
+  };
+  const interval = setInterval(tick, 5);
+
+  const result = await f();
+
+  // The result may arrive before the tick that a stall held up.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  clearInterval(interval);
+  tick();
+
+  return { result, longestGapMs };
+}

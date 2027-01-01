@@ -1,4 +1,3 @@
-import * as cheerio from 'cheerio';
 import {
   loadEmailAddresses,
   makeEmailHashFn,
@@ -6,8 +5,10 @@ import {
   parseEmails,
   storeEmails,
 } from '../app/email-sending/emails';
+import { getFeedInfo } from '../app/rss-checking/feed-info';
 import { discardResponseBody, fetch, makeCappedFetch } from '../app/rss-checking/fetch';
 import { fetchRss, interactiveFeedMaxBytes, isValidFeedContentType } from '../app/rss-checking/rss-response';
+import { isWorkerBusy } from '../app/worker-job';
 import { isAccountNotFound } from '../domain/account';
 import {
   AddEmailsRequest,
@@ -25,23 +26,14 @@ import { makeFeedId } from '../domain/feed-id';
 import { findFeedAccountId, isFeedNotFound, loadFeed } from '../domain/feed-storage';
 import { makeAppError, makeInputError, makeNotAuthenticatedError, makeSuccess } from '../shared/api-response';
 import { isEmpty } from '../shared/array-utils';
-import {
-  Result,
-  asyncAttempt,
-  getErrorMessage,
-  getTypeName,
-  isErr,
-  isNonEmptyString,
-  isString,
-  makeErr,
-  makeValues,
-} from '../shared/lang';
+import { Result, asyncAttempt, getTypeName, isErr, isString, makeErr, makeValues } from '../shared/lang';
 import { makeCustomLoggers } from '../shared/logging';
 import { si } from '../shared/string-utils';
 import { makeHttpUrl } from '../shared/url';
 import { AppRequestHandler } from './app-request-handler';
+import { parseBlogPageInWorker } from './blog-page-worker';
 import { checkSession, isAuthenticatedSession, isDemoSession } from './session';
-import { getFeedInfo } from '../app/rss-checking/rss-parsing';
+import { workerBusyMessage } from './worker-busy-message';
 
 export const loadFeedDisplayName: AppRequestHandler = async function loadFeedDisplayName(
   reqId,
@@ -408,6 +400,11 @@ export const checkFeedUrl: AppRequestHandler = async function checkFeedUrl(
 
     const feedInfo = await getFeedInfo(blogUrl);
 
+    if (isWorkerBusy(feedInfo)) {
+      logWarning('Too busy to read the feed', { blogUrl: blogUrl.toString() });
+      return makeAppError(workerBusyMessage);
+    }
+
     // The Content-Type alone also matches sitemaps and XML error pages.
     if (isErr(feedInfo)) {
       logWarning(si`Failed to ${getFeedInfo.name}`, { reason: feedInfo.reason, blogUrl: blogUrl.toString() });
@@ -429,17 +426,28 @@ export const checkFeedUrl: AppRequestHandler = async function checkFeedUrl(
     return makeInputError('This seems not to be a blog. 🤔', fieldName);
   }
 
-  const html = await response.text();
-  const feedHrefs = getFeedHrefs(html);
+  const html = await asyncAttempt(() => response.text());
 
-  if (isErr(feedHrefs)) {
-    logWarning(si`Failed to ${getFeedHrefs.name}`, { reason: feedHrefs.reason, blogUrl: blogUrl.toString() });
-    return makeInputError(feedHrefs.reason, fieldName);
+  if (isErr(html)) {
+    logWarning('Could not fetch blog page body', { blogUrl, reason: html.reason });
+    return makeInputError('Could not load that blog. 🤔', fieldName);
+  }
+
+  const blogPage = await parseBlogPageInWorker(html);
+
+  if (isWorkerBusy(blogPage)) {
+    logWarning('Too busy to read the blog page', { blogUrl: blogUrl.toString() });
+    return makeAppError(workerBusyMessage);
+  }
+
+  if (isErr(blogPage)) {
+    logWarning(si`Failed to ${parseBlogPageInWorker.name}`, { reason: blogPage.reason, blogUrl: blogUrl.toString() });
+    return makeInputError('Could not read that blog. 🤔', fieldName);
   }
 
   // ASSUMPTION: Most of the time, the first one is the post RSS feed,
   // and then, if any, comment feeds, or post feed in other formats.
-  let feedHref = feedHrefs[0];
+  let feedHref = blogPage.feedHrefs[0];
 
   if (!feedHref) {
     const guessedFeedUrl = await tryGuessingFeedUrl(blogUrl);
@@ -464,7 +472,7 @@ export const checkFeedUrl: AppRequestHandler = async function checkFeedUrl(
     return makeInputError('Invalid feed URL', fieldName);
   }
 
-  let blogTitle = getPageTitle(html);
+  let blogTitle = blogPage.title;
 
   if (isErr(blogTitle)) {
     logWarning('Invalid page title when adding blog', { blogTitle, blogUrl: blogUrl.toString() });
@@ -516,36 +524,6 @@ export function makeBlogFeedHttpUrl(href: string, blogUrl: URL, fieldName: strin
   const baseURL = isAbsoluteUrl ? undefined : blogUrl;
 
   return makeHttpUrl(href, baseURL, fieldName);
-}
-
-export function getFeedHrefs(html: string): Result<string[]> {
-  try {
-    const $ = cheerio.load(html);
-
-    const rssLinkTypes = ['application/atom+xml', 'application/rss+xml'];
-    const rssLinkSelectors = rssLinkTypes.map((type) => si`link[type="${type}"]`).join(',');
-    const links = $(rssLinkSelectors);
-
-    const linkHrefs = links
-      .map((_index, link) => $(link).attr('href')?.trim())
-      .toArray()
-      .filter(isNonEmptyString);
-
-    return linkHrefs;
-  } catch (error) {
-    return makeErr(si`Failed to parse HTML: ${getErrorMessage(error)}`);
-  }
-}
-
-export function getPageTitle(html: string): Result<string> {
-  try {
-    const $ = cheerio.load(html);
-    const title = $('head title').text();
-
-    return title;
-  } catch (error) {
-    return makeErr(si`Failed to parse HTML: ${getErrorMessage(error)}`);
-  }
 }
 
 function makeCheckFeedUrlRequest(data: unknown): Result<CheckFeedUrlRequest> {

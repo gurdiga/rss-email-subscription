@@ -1,13 +1,12 @@
 import Parser, { Item } from 'rss-parser';
 import { RssItem } from '../../domain/rss-item';
-import { isEmpty, sortBy, SortDirection } from '../../shared/array-utils';
+import { sortBy, SortDirection } from '../../shared/array-utils';
 import { getErrorMessage, hasKind, isErr, isObject, makeErr, Result } from '../../shared/lang';
 import { makeDate } from '../../shared/date-utils';
 import { si } from '../../shared/string-utils';
 import { makeHttpUrl } from '../../shared/url';
 import { escapeHtml } from '../email-sending/email-content';
-import { makeCappedFetch } from './fetch';
-import { fetchRss, interactiveFeedMaxBytes, RssResponse } from './rss-response';
+import { RssResponse } from './rss-response';
 
 export interface RssFeed {
   kind: 'RssFeed';
@@ -157,42 +156,4 @@ export function makeAuthor(item: ParsedRssItem): Result<string> {
 
 function isInvalidRssItem(value: unknown): value is InvalidRssItem {
   return hasKind(value, 'InvalidRssItem');
-}
-
-interface FeedInfo {
-  title: string;
-  mostRecentItem: RssItem;
-}
-
-export async function getFeedInfo(url: URL): Promise<Result<FeedInfo>> {
-  const rssResponse = await fetchRss(url, makeCappedFetch(interactiveFeedMaxBytes));
-
-  if (isErr(rssResponse)) {
-    return makeErr(si`Failed to ${fetchRss.name}: ${rssResponse.reason}`);
-  }
-
-  const rssParsingResult = await parseRssFeed(rssResponse);
-
-  if (isErr(rssParsingResult)) {
-    return makeErr(si`Failed to ${parseRssFeed.name}: ${rssParsingResult.reason}`);
-  }
-
-  const { title, validItems, invalidItems } = rssParsingResult;
-
-  if (isEmpty(validItems) && isEmpty(invalidItems)) {
-    return makeErr('No RSS items');
-  }
-
-  const mostRecentItem = validItems[0];
-
-  if (!mostRecentItem) {
-    return makeErr('No valid RSS items');
-  }
-
-  const result: FeedInfo = {
-    title,
-    mostRecentItem,
-  };
-
-  return result;
 }

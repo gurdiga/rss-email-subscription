@@ -2,7 +2,8 @@ import { makeEmailContent, makeUnsubscribeUrl } from '../../app/email-sending/em
 import { makeItemEmailContentInWorker } from '../../app/email-sending/item-content-worker';
 import { sendEmail } from '../../app/email-sending/email-delivery';
 import { FullEmailAddress, makeFullEmailAddress } from '../../app/email-sending/emails';
-import { getFeedInfo } from '../../app/rss-checking/rss-parsing';
+import { getFeedInfo } from '../../app/rss-checking/feed-info';
+import { isWorkerBusy } from '../../app/worker-job';
 import { isAccountNotFound } from '../../domain/account';
 import { loadAccount } from '../../domain/account-storage';
 import { EmailAddress, HashedEmail } from '../../domain/email-address';
@@ -25,6 +26,7 @@ import { makeCustomLoggers } from '../../shared/logging';
 import { si } from '../../shared/string-utils';
 import { AppRequestHandler } from '../app-request-handler';
 import { AppEnv } from '../init-app';
+import { workerBusyMessage } from '../worker-busy-message';
 import { checkSession, isAuthenticatedSession, isDemoSession } from '../session';
 
 export const showSampleEmail: AppRequestHandler = async function showSampleEmail(
@@ -94,6 +96,11 @@ export const showSampleEmail: AppRequestHandler = async function showSampleEmail
   }
 
   const feedInfo = await getFeedInfo(feed.url);
+
+  if (isWorkerBusy(feedInfo)) {
+    logWarning('Too busy to read the feed', { feedUrl: feed.url.toString() });
+    return makeAppError(workerBusyMessage);
+  }
 
   if (isErr(feedInfo)) {
     logError(si`Failed to ${getFeedInfo.name}: ${feedInfo.reason}`, {
@@ -187,6 +194,11 @@ export const showSampleEmailPublic: AppRequestHandler = async function showSampl
 
   const { feedUrl, recipientEmail } = request;
   const feedInfo = await getFeedInfo(feedUrl);
+
+  if (isWorkerBusy(feedInfo)) {
+    logWarning('Too busy to read the feed', { feedUrl: feedUrl.toString() });
+    return makeAppError(workerBusyMessage);
+  }
 
   if (isErr(feedInfo)) {
     logError(si`Failed to ${getFeedInfo.name}: ${feedInfo.reason}`, { feedUrl: feedUrl.toString() });

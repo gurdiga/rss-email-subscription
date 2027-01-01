@@ -1,71 +1,10 @@
 import { expect } from 'chai';
+import { maxPublicJobs, runPublicWorkerJob } from '../app/worker-job';
+import { makeAppError, makeInputError, makeSuccess } from '../shared/api-response';
 import { makeErr } from '../shared/lang';
-import { si } from '../shared/string-utils';
-import { getFeedHrefs, makeBlogUrl, makeBlogFeedHttpUrl } from './feeds';
-
-describe(getFeedHrefs.name, () => {
-  it('returns "href"s from all the feed <link>s in HTML', () => {
-    const html = si`
-    <html lang="en">
-      <head>
-        <meta charset="utf-8">
-
-        <!-- the XML below is uppercased on purpose, to make sure this is found -->
-        <link type="application/atom+XML" rel="alternate" href="/feed.xml" />
-        <link type="application/atom+xml" rel="alternate" href="/feed-2.xml" />
-        <link type="application/atom+xml" rel="alternate" href="https://www.youtube.com/feeds/videos.xml?channel_id=UChFaTFPk7FVsI3Xi30tLS8Q" />
-      </head>
-      <body>Somebody!</body>
-    </html>
-    `;
-
-    expect(getFeedHrefs(html)).to.deep.equal([
-      '/feed.xml',
-      '/feed-2.xml',
-      'https://www.youtube.com/feeds/videos.xml?channel_id=UChFaTFPk7FVsI3Xi30tLS8Q',
-    ]);
-  });
-
-  it('trims the "href"', () => {
-    const html = si`<link type="application/atom+XML" rel="alternate" href="
-    /feed.xml " />`;
-
-    expect(getFeedHrefs(html)).to.deep.equal(['/feed.xml']);
-  });
-
-  it('returns [] when no <link> found', () => {
-    const html = '<html>Valid HTML!</html>';
-
-    expect(getFeedHrefs(html)).to.deep.equal([]);
-  });
-
-  it('ignores <link>s with empty or missing "ref"', () => {
-    expect(
-      getFeedHrefs(si`
-        <html>
-          Valid HTML!
-          <link type="application/atom+xml" rel="alternate" />
-        </html>`)
-    ).to.deep.equal([]);
-
-    expect(
-      getFeedHrefs(si`
-        <html>
-          Valid HTML!
-          <link type="application/atom+xml" ref="" rel="alternate" />
-        </html>`)
-    ).to.deep.equal([]);
-
-    expect(
-      getFeedHrefs(si`
-        <html>
-          Valid HTML!
-          <link type="application/atom+xml" ref="
-          " rel="alternate" />
-        </html>`)
-    ).to.deep.equal([]);
-  });
-});
+import { App } from './init-app';
+import { checkFeedUrl, makeBlogFeedHttpUrl, makeBlogUrl } from './feeds';
+import { workerBusyMessage } from './worker-busy-message';
 
 describe(makeBlogFeedHttpUrl.name, () => {
   it('fails', () => {
@@ -97,4 +36,64 @@ describe(makeBlogUrl.name, () => {
     expect(makeBlogUrl('localhost')).to.deep.equal(makeErr('No messing around'));
     expect(makeBlogUrl('https://95.65.96.65')).to.deep.equal(makeErr('Please use a domain name'));
   });
+});
+
+describe(checkFeedUrl.name, function () {
+  // Parsing starts a worker, which loads ts-node first.
+  this.timeout(30_000);
+
+  const originalFetch = globalThis.fetch;
+  const html = '<title>A blog</title><link type="application/rss+xml" href="/feed.xml">';
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('returns the feed URL and the title of a blog page', async () => {
+    stubFetch(html);
+
+    expect(await check()).to.deep.equal(
+      makeSuccess('OK', {}, { blogTitle: 'A blog', feedUrl: 'https://example.com/feed.xml', isFeedUrl: false })
+    );
+  });
+
+  it('returns an input error when the page body fails to download', async () => {
+    stubFetch(
+      new ReadableStream({
+        pull: (controller) => controller.error(new Error('Connection reset')),
+      })
+    );
+
+    expect(await check()).to.deep.equal(makeInputError('Could not load that blog. 🤔', 'blogUrl'));
+  });
+
+  it('returns an input error for a page that takes too long to parse', async () => {
+    stubFetch('<div>'.repeat((256 * 1024) / 5));
+
+    expect(await check()).to.deep.equal(makeInputError('Could not read that blog. 🤔', 'blogUrl'));
+  });
+
+  it('asks to try again, for pages and feeds, when too many jobs are waiting', async () => {
+    const limits = { timeoutMs: 1000, maxOldGenerationSizeMb: 64 };
+    const jobs = Array.from({ length: maxPublicJobs }, () => runPublicWorkerJob('/missing-worker.js', {}, limits));
+
+    stubFetch(html);
+    const pageResponse = check();
+
+    stubFetch('<rss/>', 'application/rss+xml');
+    const feedResponse = check();
+
+    expect(await pageResponse).to.deep.equal(makeAppError(workerBusyMessage));
+    expect(await feedResponse).to.deep.equal(makeAppError(workerBusyMessage));
+    await Promise.all(jobs);
+  });
+
+  function stubFetch(body: string | ReadableStream, contentType = 'text/html') {
+    globalThis.fetch = async () =>
+      new Response(body, { status: 200, statusText: 'OK', headers: { 'content-type': contentType } });
+  }
+
+  function check() {
+    return checkFeedUrl('test-req-id', { blogUrl: 'https://example.com' }, {}, {}, {} as App, async () => ({}));
+  }
 });
