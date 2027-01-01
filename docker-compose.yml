@@ -247,7 +247,6 @@ services:
       - ./website/nginx/conf.d:/etc/nginx/conf.d:ro
       - ./.tmp/nginx-blocklists:/etc/nginx/blocklists:ro
       - ./.tmp/certbot/conf:/etc/letsencrypt
-      - ./.tmp/certbot/www:/var/www/certbot
     environment:
       NGINX_HOST: feedsubscription.com
     <<: [*logging, *x-disable-ipv6, *x-dns]
